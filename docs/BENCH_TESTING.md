@@ -21,13 +21,14 @@ python3 tools/bench_test.py --host smartgrind.local
 ## Stage 0 — Hardware Revision Verification & Initial USB Flash
 
 - [ ] **Confirm your Waveshare 1.64" AMOLED hardware revision (critical — pins differ in `src/config/hardware.h`):**
+  - **⚠️ `Rev1.1` PCB silkscreen warning:** Most newly shipped Waveshare 1.64" AMOLED boards printed `Rev1.1` on the back actually use the newer **SH8601 (`V2`)** display controller, not `CO5300` (`V1`). Keep HX711 and relay **disconnected** first, plug USB-C only, and flash **`--hardware v2` first**. If the board boots over serial but the AMOLED stays completely black, it is `V1` (`CO5300`) — simply re-flash with `--hardware v1`. Only wire GPIO pins after confirming which firmware lights up the display!
   - **V1 (`waveshare-esp32s3-touch-amoled-164`):** `HX711 DOUT = GPIO3`, `SCK = GPIO2`, `Motor Relay = GPIO18`
   - **V2 (`waveshare-esp32s3-touch-amoled-164-v2`):** `HX711 DOUT = GPIO3`, `SCK = GPIO1`, `Motor Relay = GPIO16` (`GPIO18` is shared with `TP_INT` and must not drive the relay)
-- [ ] **Flash `feat/web-studio-and-notes` over USB** using the matching target (`v1` or `v2`):
+- [ ] **Flash `feat/web-studio-and-notes` over USB** using the matching target (`v2` first on `Rev1.1`, or `v1`):
   ```bash
-  tools/venv/bin/python3 tools/grinder.py usb --hardware v1
-  # or
   tools/venv/bin/python3 tools/grinder.py usb --hardware v2
+  # or if display stays black (CO5300 V1):
+  tools/venv/bin/python3 tools/grinder.py usb --hardware v1
   ```
 - [ ] **Open Serial Monitor (`115200` baud)** and confirm clean boot:
   - No boot-loop, watchdog reset, PSRAM init error, LittleFS mount error, or NVS failure.
@@ -47,7 +48,7 @@ python3 tools/bench_test.py --host smartgrind.local
 ## Stage 2 — Wi-Fi, Smart Grind Studio, WebSocket & PWA
 
 - [ ] Connect to your 2.4 GHz home Wi-Fi (via the setup AP or Improv Serial) and confirm a stable IP address.
-- [ ] Open Smart Grind Studio from both phone and desktop (`http://<IP>/` or `http://smart-grinder.local/`):
+- [ ] Open Smart Grind Studio from both phone and desktop (`http://<IP>/` or `http://smartgrind.local/`):
   - [ ] WebSocket status indicator turns green and live telemetry updates continuously.
   - [ ] Edit a profile's target weight or time in the browser -> confirm the on-device touchscreen updates immediately and retains the value across a power cycle.
   - [ ] Install as a **PWA** ("Add to Home Screen" on mobile) and confirm it launches full-screen.
