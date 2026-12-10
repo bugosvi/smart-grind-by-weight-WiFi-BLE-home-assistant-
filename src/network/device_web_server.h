@@ -30,7 +30,8 @@ public:
               BluetoothManager* bluetooth_manager, ProfileController* profile_controller);
     void begin();
     void update();
-    bool is_ota_active() const { return ota_active_.load() || reboot_pending_.load(); }
+    bool is_ota_active() const { return ota_active_.load() || ota_reboot_pending_.load(); }
+    bool is_reboot_pending() const { return reboot_pending_.load(); }
     bool is_ota_ready() const;
     bool is_ota_preparing() const {
         return ota_preparation_state_.load() == OtaPreparationState::REQUESTED;
@@ -56,6 +57,8 @@ private:
     std::atomic<OtaPreparationState> ota_preparation_state_{OtaPreparationState::IDLE};
     std::atomic<uint32_t> ota_preparation_deadline_ms_{0};
     std::atomic<bool> ota_bluetooth_stopped_{false};
+    std::atomic<uint8_t> note_prepare_ble_state_{0};  // 0=idle, 1=requested, 2=stopping
+    std::atomic<bool> ota_reboot_pending_{false};
     std::atomic<bool> reboot_pending_{false};
     std::atomic<uint32_t> reboot_at_ms_{0};
     std::atomic<size_t> ota_received_{0};

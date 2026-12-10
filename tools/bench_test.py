@@ -25,6 +25,7 @@ import base64
 import datetime
 import json
 import os
+import platform
 import re
 import socket
 import struct
@@ -68,7 +69,14 @@ class BenchRunner:
     def __init__(self, args: argparse.Namespace) -> None:
         self.args = args
         self.results: list[CheckResult] = []
-        self.host: Optional[str] = args.host
+        raw_host = args.host.strip() if args.host else None
+        if raw_host:
+            if raw_host.startswith("http://"):
+                raw_host = raw_host[len("http://") :]
+            raw_host = raw_host.rstrip("/")
+        self.host: Optional[str] = raw_host
+        self._resolved_host_for: Optional[str] = None
+        self._resolved_target: Optional[tuple[str, int, str]] = None
 
     def record(self, name: str, status: str, detail: str) -> None:
         self.results.append(CheckResult(name, status, detail))
@@ -85,19 +93,48 @@ class BenchRunner:
             self.record("USB Flash", "FAIL", "--hardware v1 or v2 is required with --flash")
             return False
 
-        py = ROOT / "tools/venv/bin/python3"
+        env_name = (
+            "waveshare-esp32s3-touch-amoled-164-v2"
+            if self.args.hardware == "v2"
+            else "waveshare-esp32s3-touch-amoled-164"
+        )
+        py = (
+            ROOT / "tools/venv/Scripts/python.exe"
+            if platform.system() == "Windows"
+            else ROOT / "tools/venv/bin/python3"
+        )
         python_exe = str(py) if py.exists() else sys.executable
-        cmd = [python_exe, str(ROOT / "tools/grinder.py"), "usb", "--hardware", self.args.hardware]
+        cmd = [python_exe, "-m", "platformio", "run", "-e", env_name, "-t", "upload"]
         if self.args.serial:
-            cmd.extend(["--port", self.args.serial])
-        print(f"\n=== Flashing {self.args.hardware.upper()} via USB ===")
+            cmd.extend(["--upload-port", self.args.serial])
+
+        build_env = os.environ.copy()
+        build_env.setdefault("PYTHONUTF8", "1")
+        build_env.setdefault("PYTHONIOENCODING", "utf-8")
+        cache_override = build_env.get("SMART_GRIND_BUILD_CACHE_DIR")
+        if cache_override:
+            cache_base = Path(cache_override)
+        elif not build_env.get("PLATFORMIO_BUILD_CACHE_DIR"):
+            if platform.system() == "Windows":
+                cache_root = Path(build_env.get("LOCALAPPDATA", Path.home() / "AppData" / "Local"))
+            else:
+                cache_root = Path(build_env.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+            cache_base = cache_root / "smart-grind-by-weight" / "platformio-build-cache"
+        else:
+            cache_base = Path(build_env["PLATFORMIO_BUILD_CACHE_DIR"])
+        # Keep V1 and V2 PlatformIO object caches strictly separate.
+        cache_dir = cache_base if cache_base.name == env_name else (cache_base / env_name)
+        build_env["PLATFORMIO_BUILD_CACHE_DIR"] = str(cache_dir)
+
+        print(f"\n=== Flashing {self.args.hardware.upper()} ({env_name}) via USB ===")
+        print(f"Cache dir: {build_env['PLATFORMIO_BUILD_CACHE_DIR']}")
         print("Running:", " ".join(cmd))
         try:
-            subprocess.run(cmd, cwd=str(ROOT), check=True)
-            self.record("USB Flash", "PASS", f"Flashed hardware={self.args.hardware}")
+            subprocess.run(cmd, cwd=str(ROOT), env=build_env, check=True)
+            self.record("USB Flash", "PASS", f"Flashed hardware={self.args.hardware} ({env_name})")
             return True
         except subprocess.CalledProcessError as exc:
-            self.record("USB Flash", "FAIL", f"grinder.py usb exited with code {exc.returncode}")
+            self.record("USB Flash", "FAIL", f"PlatformIO upload exited with code {exc.returncode}")
             return False
 
     # ------------------------------------------------------------------
@@ -170,8 +207,47 @@ class BenchRunner:
             self.record("Serial Boot Log", "WARN", f"0 lines received on {port} (press Reset on board or check port)")
 
     # ------------------------------------------------------------------
-    # HTTP Helpers
+    # Host Resolution & HTTP Helpers
     # ------------------------------------------------------------------
+    @staticmethod
+    def _parse_host(host: str) -> tuple[str, int, str]:
+        if host.startswith("["):
+            end = host.find("]")
+            if end != -1:
+                host_part = host[1:end]
+                rest = host[end + 1 :]
+                port_str = rest[1:] if rest.startswith(":") else ""
+                return host_part, (int(port_str) if port_str else 80), port_str
+        if host.count(":") > 1:
+            return host, 80, ""
+        host_part, _, port_str = host.partition(":")
+        return host_part, (int(port_str) if port_str else 80), port_str
+
+    def _resolve_connect_target(self) -> tuple[str, int, str]:
+        assert self.host
+        if self._resolved_host_for == self.host and self._resolved_target is not None:
+            return self._resolved_target
+        host_part, port, port_str = self._parse_host(self.host)
+        connect_host = host_part
+        # Prefer IPv4 for hostnames (e.g. smartgrind.local on macOS where IPv6
+        # link-local mDNS results can fail with Errno 65: No route to host).
+        if not self.host.startswith("["):
+            try:
+                infos = socket.getaddrinfo(host_part, port, socket.AF_INET, socket.SOCK_STREAM)
+                if infos:
+                    connect_host = str(infos[0][4][0])
+            except OSError:
+                pass
+        self._resolved_host_for = self.host
+        self._resolved_target = (connect_host, port, port_str)
+        return self._resolved_target
+
+    def _connect_authority(self) -> str:
+        connect_host, _, port_str = self._resolve_connect_target()
+        if ":" in connect_host and not connect_host.startswith("["):
+            connect_host = f"[{connect_host}]"
+        return f"{connect_host}:{port_str}" if port_str else connect_host
+
     def _http(
         self,
         method: str,
@@ -180,12 +256,15 @@ class BenchRunner:
         body: Optional[bytes] = None,
         content_type: Optional[str] = None,
         include_origin: bool = True,
+        origin: Optional[str] = None,
         timeout: float = 6.0,
     ) -> tuple[int, str]:
         assert self.host
-        url = f"http://{self.host}{path}"
-        headers: dict[str, str] = {}
-        if include_origin:
+        url = f"http://{self._connect_authority()}{path}"
+        headers: dict[str, str] = {"Host": self.host}
+        if origin is not None:
+            headers["Origin"] = origin
+        elif include_origin:
             headers["Origin"] = f"http://{self.host}"
         if content_type:
             headers["Content-Type"] = content_type
@@ -201,8 +280,7 @@ class BenchRunner:
     # ------------------------------------------------------------------
     def _ws_exchange(self, send_payload: Optional[dict[str, Any]] = None, timeout: float = 5.0) -> list[dict[str, Any]]:
         assert self.host
-        host_part, _, port_str = self.host.partition(":")
-        port = int(port_str) if port_str else 80
+        connect_host, port, _ = self._resolve_connect_target()
         key = base64.b64encode(os.urandom(16)).decode("ascii")
         handshake = (
             f"GET /ws HTTP/1.1\r\n"
@@ -263,7 +341,7 @@ class BenchRunner:
             return ""
 
         messages: list[dict[str, Any]] = []
-        with socket.create_connection((host_part, port), timeout=timeout) as sock:
+        with socket.create_connection((connect_host, port), timeout=timeout) as sock:
             sock.settimeout(timeout)
             sock.sendall(handshake)
             resp = b""
@@ -282,15 +360,19 @@ class BenchRunner:
                 send_text(sock, json.dumps(send_payload))
 
             deadline = time.monotonic() + timeout
-            want = 2 if send_payload is not None else 1
-            while len(messages) < want and time.monotonic() < deadline:
+            while time.monotonic() < deadline:
                 txt = recv_frame(sock)
                 if txt is None:
                     break
                 if not txt:
                     continue
                 try:
-                    messages.append(json.loads(txt))
+                    msg = json.loads(txt)
+                    messages.append(msg)
+                    if send_payload is None:
+                        break
+                    if msg.get("type") == "ack" or "accepted" in msg:
+                        break
                 except json.JSONDecodeError:
                     pass
         return messages
@@ -305,7 +387,10 @@ class BenchRunner:
             self.host = "smartgrind.local"
             print(f"\n[INFO] No --host provided; defaulting to {self.host}")
 
-        print(f"\n=== Running Automated Bench API & WebSocket Checks against http://{self.host} ===")
+        resolved_host, _, _ = self._resolve_connect_target()
+        host_part, _, _ = self._parse_host(self.host)
+        resolved_note = f" (IPv4 {resolved_host})" if resolved_host != host_part else ""
+        print(f"\n=== Running Automated Bench API & WebSocket Checks against http://{self.host}{resolved_note} ===")
 
         # 1. Smart Grind Studio HTML
         try:
@@ -324,11 +409,30 @@ class BenchRunner:
         try:
             code, body = self._http("GET", "/api/v1/status")
             data = json.loads(body) if code == 200 else {}
-            ok = code == 200 and "firmware" in data and "hardware" in data
+            device = data.get("device") if isinstance(data.get("device"), dict) else {}
+            fw = data.get("firmware") if isinstance(data.get("firmware"), dict) else {}
+            net = data.get("network") if isinstance(data.get("network"), dict) else {}
+            sys_info = data.get("system") if isinstance(data.get("system"), dict) else {}
+            hw_rev = device.get("hardware_revision")
+            fw_ver = fw.get("version")
+            fw_build = fw.get("build")
+            ip = net.get("ip")
+            free_internal = sys_info.get("free_internal_heap")
+            free_psram = sys_info.get("free_psram")
+            ok = (
+                code == 200
+                and hw_rev is not None
+                and fw_ver is not None
+                and fw_build is not None
+                and ip is not None
+                and free_internal is not None
+                and free_psram is not None
+            )
             detail = (
-                f"HTTP {code} · fw={data.get('firmware')} hw={data.get('hardware')} ip={data.get('ip')}"
+                f"HTTP {code} · fw={fw_ver} (build {fw_build}) hw={hw_rev} ip={ip} "
+                f"internal_heap={free_internal}B psram={free_psram}B"
                 if ok
-                else f"HTTP {code}: {body[:120]}"
+                else f"HTTP {code}: {body[:160]}"
             )
             self.record("Status (GET /api/v1/status)", "PASS" if ok else "FAIL", detail)
         except Exception as exc:
@@ -369,25 +473,34 @@ class BenchRunner:
         try:
             code, body = self._http("GET", "/api/v1/safety")
             safety_data = json.loads(body) if code == 200 else {}
+            adaptive_coast = (
+                safety_data.get("adaptive_coast")
+                if isinstance(safety_data.get("adaptive_coast"), dict)
+                else {}
+            )
+            coast_ms = adaptive_coast.get(
+                "learned_coast_time_ms",
+                safety_data.get("learned_coast_time_ms"),
+            )
             ok = code == 200 and "remote_max_weight_g" in safety_data and "require_cup_on_remote" in safety_data
             self.record(
                 "Safety GET (/api/v1/safety)",
                 "PASS" if ok else "FAIL",
-                f"HTTP {code} · require_cup={safety_data.get('require_cup_on_remote')} max_g={safety_data.get('remote_max_weight_g')} coast_ms={safety_data.get('learned_coast_time_ms')}",
+                f"HTTP {code} · require_cup={safety_data.get('require_cup_on_remote')} max_g={safety_data.get('remote_max_weight_g')} coast_ms={coast_ms}",
             )
 
-            # Verify missing Origin is blocked with 403
+            # Verify cross-origin POST is blocked with 403
             c403, _ = self._http(
                 "POST",
                 "/api/v1/safety",
                 body=b'{"remote_max_weight_g":30}',
                 content_type="application/json",
-                include_origin=False,
+                origin="http://evil.example",
             )
             self.record(
                 "Safety CSRF Origin Guard",
                 "PASS" if c403 == 403 else "FAIL",
-                f"POST without Origin returned HTTP {c403} (expected 403)",
+                f"Cross-origin POST (Origin: http://evil.example) returned HTTP {c403} (expected 403)",
             )
 
             # Verify invalid out-of-range weight is rejected with 400
@@ -406,7 +519,23 @@ class BenchRunner:
         except Exception as exc:
             self.record("Safety API (/api/v1/safety)", "FAIL", str(exc))
 
-        # 6. Lifetime Stats Endpoint (/api/v1/stats)
+        # 6. Reboot Endpoint CSRF Guard (non-destructive)
+        try:
+            c403, _ = self._http(
+                "POST",
+                "/api/v1/reboot",
+                body=b"",
+                origin="http://evil.example",
+            )
+            self.record(
+                "Reboot CSRF Guard (POST /api/v1/reboot)",
+                "PASS" if c403 == 403 else "FAIL",
+                f"Cross-origin POST (Origin: http://evil.example) returned HTTP {c403} (expected 403)",
+            )
+        except Exception as exc:
+            self.record("Reboot CSRF Guard (POST /api/v1/reboot)", "FAIL", str(exc))
+
+        # 7. Lifetime Stats Endpoint (/api/v1/stats)
         try:
             code, body = self._http("GET", "/api/v1/stats")
             data = json.loads(body) if code == 200 else {}
@@ -419,7 +548,7 @@ class BenchRunner:
         except Exception as exc:
             self.record("Lifetime Stats (GET /api/v1/stats)", "FAIL", str(exc))
 
-        # 7. History Archive (/api/v1/history)
+        # 8. History Archive (/api/v1/history)
         try:
             code, body = self._http("GET", "/api/v1/history")
             data = json.loads(body) if code == 200 else {}
@@ -432,7 +561,7 @@ class BenchRunner:
         except Exception as exc:
             self.record("History (GET /api/v1/history)", "FAIL", str(exc))
 
-        # 8. Morning Note Status + Clock Sync (/api/v1/note & /api/v1/note/clock)
+        # 9. Morning Note Status + Clock Sync (/api/v1/note & /api/v1/note/clock)
         try:
             code, body = self._http("GET", "/api/v1/note")
             data = json.loads(body) if code == 200 else {}
@@ -464,22 +593,33 @@ class BenchRunner:
         except Exception as exc:
             self.record("Morning Note API", "FAIL", str(exc))
 
-        # 9. Live WebSocket Telemetry (/ws)
+        # 10. Live WebSocket Telemetry (/ws)
         try:
             msgs = self._ws_exchange(timeout=5.0)
             if msgs:
                 m = msgs[0]
+                grind = m.get("grind") if isinstance(m.get("grind"), dict) else {}
+                scale = m.get("scale") if isinstance(m.get("scale"), dict) else {}
+                phase = grind.get("phase", m.get("phase"))
+                mode = grind.get("mode", m.get("mode"))
+                weight = scale.get("weight", scale.get("weight_g", m.get("weight")))
+                cup_status = scale.get("cup_status")
+                if cup_status is not None:
+                    scale_ok = cup_status != "scale_unstable"
+                else:
+                    scale_ok = not m.get("scale_fault", False)
+                ok = phase is not None and weight is not None and mode is not None
                 self.record(
                     "WebSocket Telemetry (/ws)",
-                    "PASS",
-                    f"phase={m.get('phase')} weight={m.get('weight')} mode={m.get('mode')} scale_ok={not m.get('scale_fault', False)}",
+                    "PASS" if ok else "FAIL",
+                    f"phase={phase} weight={weight}g mode={mode} scale_ok={scale_ok} cup_status={cup_status}",
                 )
             else:
                 self.record("WebSocket Telemetry (/ws)", "FAIL", "Connected but received 0 telemetry frames")
         except Exception as exc:
             self.record("WebSocket Telemetry (/ws)", "FAIL", str(exc))
 
-        # 10. Optional Cup-Interlock Refusal Test over /ws
+        # 11. Optional Cup-Interlock Refusal Test over /ws
         if self.args.test_cup_interlock:
             if not safety_data.get("require_cup_on_remote"):
                 self.record(
@@ -490,11 +630,11 @@ class BenchRunner:
             else:
                 try:
                     msgs = self._ws_exchange(
-                        send_payload={"action": "start", "request_id": 9901, "target_weight": 18.0},
+                        send_payload={"type": "command", "action": "start", "rid": 9901, "target_weight": 18.0},
                         timeout=4.0,
                     )
                     ack = next((x for x in msgs if x.get("type") == "ack" or "accepted" in x), None)
-                    if ack and ack.get("accepted") is False:
+                    if ack and ack.get("action") == "start" and ack.get("accepted") is False:
                         self.record(
                             "Cup Interlock Refusal (/ws)",
                             "PASS",

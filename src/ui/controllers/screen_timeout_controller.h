@@ -44,6 +44,10 @@ private:
     uint32_t last_note_check_ms_ = 0;
     uint32_t last_seen_note_revision_ = 0;
     uint32_t active_note_revision_ = 0;
+    uint32_t auto_triggered_note_revision_ = 0;
+    uint32_t dismissed_note_revision_ = 0;
+    uint32_t immediate_note_shown_at_ms_ = 0;
+    uint32_t immediate_note_start_weight_ms_ = 0;
     // On-screen time of the current note revision (enforces the show-now limit)
     uint32_t note_display_revision_ = 0;
     uint32_t note_display_ms_ = 0;
@@ -56,6 +60,8 @@ private:
     uint32_t preview_end_ms_ = 0;
     uint32_t preview_start_weight_ms_ = 0;
     bool note_due_cached_ = false;
+    bool was_note_due_ = false;
+    bool immediate_note_active_ = false;
     bool preview_active_ = false;
     bool screen_dimmed_;
     bool panel_off_;

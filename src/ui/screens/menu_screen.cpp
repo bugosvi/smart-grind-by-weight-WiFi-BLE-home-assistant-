@@ -72,6 +72,7 @@ void MenuScreen::create(BluetoothManager* bluetooth, GrindController* grind_ctrl
     auto_start_threshold_slider = nullptr;
     auto_start_threshold_label = nullptr;
     display_off_toggle = nullptr;
+    restart_button = nullptr;
     lv_obj_add_flag(screen, LV_OBJ_FLAG_HIDDEN);
 
     // Create menu UI immediately at boot for instant access
@@ -226,6 +227,14 @@ void MenuScreen::create_menu_ui() {
 
     lv_obj_t* stats_item = create_menu_item(main_page, "Lifetime Stats");
     lv_menu_set_load_page_event(menu, stats_item, stats_page);
+
+    create_separator(main_page, "System");
+    restart_button = create_menu_item(main_page, "Restart");
+    if (restart_button) {
+        lv_obj_add_flag(restart_button, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(restart_button, EventBridgeLVGL::dispatch_event, LV_EVENT_CLICKED,
+                           reinterpret_cast<void*>(static_cast<intptr_t>(ET::MENU_RESTART)));
+    }
 
     // Set main page as active (menu will be the landing page)
     lv_menu_set_page(menu, main_page);
@@ -1359,7 +1368,11 @@ lv_obj_t* MenuScreen::create_menu_item(lv_obj_t* parent, const char* text) {
 
 lv_obj_t* MenuScreen::create_toggle_row(lv_obj_t* parent, const char* text, lv_obj_t** out_toggle) {
     lv_obj_t* row_container = lv_obj_create(parent);
-    style_as_button(row_container);
+    style_as_button(row_container, 260, LV_SIZE_CONTENT, &lv_font_montserrat_24);
+    lv_obj_set_style_min_height(row_container, 72, 0);
+    lv_obj_set_style_pad_ver(row_container, 12, 0);
+    lv_obj_set_style_pad_hor(row_container, 12, 0);
+    lv_obj_set_style_pad_gap(row_container, 6, 0);
     lv_obj_set_style_margin_bottom(row_container, 10, 0);
 
     // Set layout
@@ -1369,11 +1382,16 @@ lv_obj_t* MenuScreen::create_toggle_row(lv_obj_t* parent, const char* text, lv_o
 
     lv_obj_t* label = lv_label_create(row_container);
     lv_label_set_text(label, text);
+    lv_obj_set_style_text_font(label, &lv_font_montserrat_24, 0);
+    lv_obj_set_style_text_align(label, LV_TEXT_ALIGN_LEFT, 0);
+    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    lv_obj_set_flex_grow(label, 1);
 
     *out_toggle = lv_switch_create(row_container);
     lv_obj_set_size(*out_toggle, 80, 40);
+    lv_obj_set_flex_grow(*out_toggle, 0);
     lv_obj_set_ext_click_area(*out_toggle, 20);
-    
+
     return row_container;
 }
 

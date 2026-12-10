@@ -26,9 +26,15 @@ python3 tools/bench_test.py --host smartgrind.local
   - **V2 (`waveshare-esp32s3-touch-amoled-164-v2`):** `HX711 DOUT = GPIO3`, `SCK = GPIO1`, `Motor Relay = GPIO16` (`GPIO18` is shared with `TP_INT` and must not drive the relay)
 - [ ] **Flash `feat/web-studio-and-notes` over USB** using the matching target (`v2` first on `Rev1.1`, or `v1`):
   ```bash
-  tools/venv/bin/python3 tools/grinder.py usb --hardware v2
+  # Recommended (uses hardware-isolated PlatformIO build cache + runs boot-log & API checks):
+  python3 tools/bench_test.py --flash --hardware v2
   # or if display stays black (CO5300 V1):
-  tools/venv/bin/python3 tools/grinder.py usb --hardware v1
+  python3 tools/bench_test.py --flash --hardware v1
+
+  # Or run PlatformIO directly:
+  tools/venv/bin/python3 -m platformio run -e waveshare-esp32s3-touch-amoled-164-v2 -t upload
+  # V1 (CO5300):
+  tools/venv/bin/python3 -m platformio run -e waveshare-esp32s3-touch-amoled-164 -t upload
   ```
 - [ ] **Open Serial Monitor (`115200` baud)** and confirm clean boot:
   - No boot-loop, watchdog reset, PSRAM init error, LittleFS mount error, or NVS failure.
@@ -40,7 +46,7 @@ python3 tools/bench_test.py --host smartgrind.local
 
 - [ ] Display renders sharply in the right orientation with no flicker or LVGL artifacts.
 - [ ] Touch responds accurately in all four corners (switching profiles, Grind button, scrolling settings).
-- [ ] In **Settings -> Display**, toggle **Portafilter Screen** on/off and adjust brightness; reboot the board and confirm both persist.
+- [ ] Adjust brightness and screensaver toggles on-device in **`MENU → Display`** (or in Web Studio), and select **Portafilter Screen** (`grind_layout`) in **Smart Grind Studio → Settings → Display, layout & screensaver**; then restart the board (via on-device **`MENU → Restart`**, Web Studio **`Settings → System & updates → Restart grinder`**, or USB power cycle) and confirm all display and layout settings persist.
 - [ ] Let the board sit until **Screen Timeout / Idle** dims or sleeps the panel, then tap to verify clean wake-up.
 
 ---
@@ -65,7 +71,7 @@ python3 tools/bench_test.py --host smartgrind.local
   - Open **Settings** on the touchscreen and click Preview -> confirm the preview is safely blocked and the browser reports the blocked status instead of silently succeeding.
 - [ ] **Scheduled delivery (One-shot / Daily):**
   - Confirm `/api/v1/note/clock` syncs your local timezone/DST accurately.
-  - Schedule a one-shot note 2 minutes ahead, reboot the board, and verify the note appears on time after restart.
+  - Schedule a one-shot note 2 minutes ahead, restart the board (via **`MENU → Restart`** or Web Studio **`Settings → System & updates → Restart grinder`**), and verify the note appears on time after restart.
 
 ---
 

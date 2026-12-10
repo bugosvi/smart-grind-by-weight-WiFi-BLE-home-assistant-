@@ -15,6 +15,8 @@ public:
     void prompt_firmware_update();
 
 private:
+    bool should_show_icons() const;
+    void hide_all_icons();
     void update_ble_status_icon();
     void update_wifi_status_icon();
     void update_warning_icon();

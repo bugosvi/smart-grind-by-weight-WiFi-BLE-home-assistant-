@@ -31,6 +31,7 @@ inline constexpr char SMART_GRIND_DEVICE_PAGE[] PROGMEM = R"WEB(
   --shadow:0 14px 36px rgba(28,36,24,.09);
 }
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;transition:background .2s,color .2s}
 button,input,select,textarea{font:inherit}
@@ -697,7 +698,10 @@ textarea{resize:vertical;min-height:92px;line-height:1.45}
           </section>
 
           <section id="systemSection" class="card settingssection">
-            <div class="cardhead"><div><h2>System &amp; updates</h2><span class="sub">Build info, diagnostic buffer, and OTA firmware</span></div></div>
+            <div class="cardhead">
+              <div><h2>System &amp; updates</h2><span class="sub">Build info, diagnostic buffer, and OTA firmware</span></div>
+              <button id="rebootButton" type="button" class="btn secondary small">Restart grinder</button>
+            </div>
             <dl class="details">
               <dt>Firmware</dt><dd id="firmware" class="num">Loading…</dd>
               <dt>Hardware</dt><dd id="hardware">Loading…</dd>
@@ -1152,12 +1156,18 @@ function renderNoteCanvas(){
   ctx.restore();
 }
 
-function setDefaultNoteDate(){
-  const d=new Date();d.setDate(d.getDate()+1);
+function formatLocalDate(d){
   const pad=n=>String(n).padStart(2,'0');
-  $('noteDate').value=`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 }
-setDefaultNoteDate();
+let noteDateEdited=false;
+function setDefaultNoteDate(offsetDays=0){
+  const d=new Date();d.setDate(d.getDate()+offsetDays);
+  $('noteDate').value=formatLocalDate(d);
+}
+setDefaultNoteDate(0);
+$('noteDate').addEventListener('input',()=>{noteDateEdited=true;});
+$('noteDate').addEventListener('change',()=>{noteDateEdited=true;});
 function setNoteTheme(theme){
   state.noteTheme=theme;
   document.querySelectorAll('[data-note-theme]').forEach(b=>b.classList.toggle('selected',b.dataset.noteTheme===theme));
@@ -1165,13 +1175,16 @@ function setNoteTheme(theme){
 }
 const NOTE_MODE_HINTS={
   tomorrow:'Appears tomorrow between the start and end time, even if the screen is asleep.',
-  immediate:'Appears as soon as the grinder is idle and stays until the next grind, for at most 6 hours of screen time. To greet someone tomorrow, use Tomorrow morning.',
+  immediate:'Appears immediately on the home screen and stays until tapped or cleared by a grind (at most 6 hours of screen time). To greet someone tomorrow, use Tomorrow morning.',
   date:'Appears once, on the date you pick, between the start and end time.',
   daily:'Appears every day between the start and end time until you clear it.'
 };
 function setNoteMode(mode){
   state.noteMode=mode;
   document.querySelectorAll('[data-note-mode]').forEach(b=>b.classList.toggle('active',b.dataset.noteMode===mode));
+  if(mode==='date'&&(!noteDateEdited||!$('noteDate').value)){
+    setDefaultNoteDate(0);
+  }
   $('noteWindowFields').hidden=(mode==='immediate');
   $('noteDateField').hidden=(mode!=='date');
   $('noteModeHint').textContent=NOTE_MODE_HINTS[mode]||'';
@@ -1257,6 +1270,7 @@ function buildNotePayload(){
   payload.mode='one_shot';
   payload.start_epoch=Math.floor(startDt.getTime()/1000);
   payload.end_epoch=Math.floor(endDt.getTime()/1000);
+  if(payload.end_epoch<=nowSec)throw new Error('Selected time window has already ended');
   return payload;
 }
 function canvasToRgb565(canvas){
@@ -1282,7 +1296,7 @@ function renderNoteStatus(n){
     pill.className=n.due_now?'pill ok':'pill action';
     txt.textContent=n.due_now?'Showing on screen':'Scheduled';
     let desc='';
-    if(n.mode==='immediate')desc='Shows whenever the grinder is idle (up to 6 h of screen time)';
+    if(n.mode==='immediate')desc='Active now on display (up to 6 h of screen time)';
     else if(n.mode==='daily')desc=`Daily ${fmtMin(n.start_min)} – ${fmtMin(n.end_min)}`;
     else desc=`${new Date(n.start_epoch*1000).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})} – ${new Date(n.end_epoch*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}`;
     if(n.clear_on_grind)desc+=' · clears after first grind';
@@ -1320,7 +1334,8 @@ async function loadNote(){
       else if(n.mode==='one_shot'&&n.start_epoch){
         const sd=new Date(n.start_epoch*1000),ed=new Date(n.end_epoch*1000),pad=v=>String(v).padStart(2,'0');
         setNoteMode('date');
-        $('noteDate').value=`${sd.getFullYear()}-${pad(sd.getMonth()+1)}-${pad(sd.getDate())}`;
+        $('noteDate').value=formatLocalDate(sd);
+        noteDateEdited=true;
         $('noteStartTime').value=`${pad(sd.getHours())}:${pad(sd.getMinutes())}`;
         $('noteEndTime').value=`${pad(ed.getHours())}:${pad(ed.getMinutes())}`;
       }
@@ -1330,6 +1345,15 @@ async function loadNote(){
 }
 loadNote();
 renderNoteCanvas();
+
+async function prepareImageUpload(statusEl){
+  for(let i=0;i<12;i++){
+    const res=await api('/api/v1/note/prepare',{method:'POST'});
+    if(res.ready)return;
+    if(statusEl)statusEl.textContent='Freeing memory…';
+    await new Promise(r=>setTimeout(r,150));
+  }
+}
 
 $('sendNoteBtn').onclick=async()=>{
   const msg=$('noteActionMessage');
@@ -1342,6 +1366,7 @@ $('sendNoteBtn').onclick=async()=>{
     const raw=canvasToRgb565($('noteCanvas'));
     const form=new FormData();
     form.append('image',new Blob([raw],{type:'application/octet-stream'}),'note.rgb565');
+    await prepareImageUpload(msg);
     msg.textContent='Uploading frame (249 KB)…';
     await api('/api/v1/note/image',{method:'POST',body:form});
     msg.textContent='Saving schedule…';
@@ -1483,11 +1508,12 @@ $('calibrateEmptyBtn').onclick=async()=>{
 };
 
 /* --- Core Settings, Display, OTA --- */
-let otaRequestPending=false,githubInstall=null;
+let otaRequestPending=false,rebootRequestPending=false,githubInstall=null;
 function renderOtaStatus(s){
   const ota=s.ota,busy=otaRequestPending||ota.active||ota.preparing;
   $('otaProgress').style.width=`${ota.progress||0}%`;
   $('otaButton').disabled=busy;$('installUpdate').disabled=busy;
+  $('rebootButton').disabled=busy||rebootRequestPending;
   $('otaMessage').textContent=ota.failed?'Firmware update failed. Previous firmware retained; check diagnostic log.':ota.active?`Installing ${ota.progress||0}% — do not remove power.`:ota.preparing?'Preparing grinder for update…':'Advanced fallback: choose a compatible ESP32 .bin application image.';
   if(githubInstall&&compareVersions(s.firmware.version,githubInstall.tag)===0){
     githubInstall=null;state.releaseChecked=false;toast('Firmware update confirmed');
@@ -1641,6 +1667,7 @@ $('screensaverFile').onchange=async e=>{
     x.fillStyle='#000';x.fillRect(0,0,280,456);x.drawImage(bitmap,(280-w)/2,(456-h)/2,w,h);
     const form=new FormData();
     form.append('image',new Blob([canvasToRgb565(c)],{type:'application/octet-stream'}),'screensaver.rgb565');
+    await prepareImageUpload($('screensaverMessage'));
     $('screensaverMessage').textContent='Uploading 249 KB…';
     await api('/api/v1/screensaver/image',{method:'POST',body:form});
     await new Promise(r=>setTimeout(r,350));await loadSettings();selectStyle('custom');
@@ -1861,6 +1888,21 @@ $('refreshHistory').onclick=loadHistory;
 $('refreshLogs').onclick=async()=>{
   try{const log=await api('/api/v1/logs');$('diagnosticLog').textContent=log||'No diagnostic messages yet.';$('diagnosticLog').scrollTop=$('diagnosticLog').scrollHeight;}
   catch(e){toast(e.message,true);}
+};
+$('rebootButton').onclick=async()=>{
+  if(rebootRequestPending)return;
+  if(!confirm('Restart the grinder now?'))return;
+  rebootRequestPending=true;
+  $('rebootButton').disabled=true;
+  try{
+    await api('/api/v1/reboot',{method:'POST'});
+    toast('Grinder is restarting…');
+    setTimeout(()=>{rebootRequestPending=false;$('rebootButton').disabled=false;},4000);
+  }catch(e){
+    rebootRequestPending=false;
+    $('rebootButton').disabled=false;
+    toast(e.message,true);
+  }
 };
 
 /* --- OTA & Releases --- */

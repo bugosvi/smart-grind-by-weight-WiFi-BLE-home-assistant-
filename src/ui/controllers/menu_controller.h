@@ -22,6 +22,7 @@ public:
     void handle_back();
     void handle_refresh_stats();
     void handle_install_update();
+    void handle_restart();
     void handle_diagnostics_reset();
     void handle_ble_toggle();
     void handle_ble_startup_toggle();
@@ -60,6 +61,7 @@ private:
     uint32_t last_status_update_ms_ = 0;
 
     void perform_factory_reset();
+    void perform_restart();
     void execute_purge_operation();
     void run_motor_test();
     void stop_motor_timer();

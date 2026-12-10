@@ -67,13 +67,44 @@ void StatusIndicatorController::build() {
         },
         LV_EVENT_CLICKED, this);
 
-    update_ble_status_icon();
-    update_wifi_status_icon();
-    update_warning_icon();
-    update_firmware_update_icon();
+    update();
+}
+
+bool StatusIndicatorController::should_show_icons() const {
+    if (!ui_manager_ || !ui_manager_->state_machine) {
+        return false;
+    }
+    const UIState state = ui_manager_->state_machine->get_current_state();
+    return state == UIState::READY ||
+           state == UIState::GRINDING ||
+           state == UIState::GRIND_COMPLETE ||
+           state == UIState::GRIND_TIMEOUT;
+}
+
+void StatusIndicatorController::hide_all_icons() {
+    if (ble_status_icon_ && last_ble_state_ != 0) {
+        lv_obj_add_flag(ble_status_icon_, LV_OBJ_FLAG_HIDDEN);
+        last_ble_state_ = 0;
+    }
+    if (wifi_status_icon_ && last_wifi_state_ != 0) {
+        lv_obj_add_flag(wifi_status_icon_, LV_OBJ_FLAG_HIDDEN);
+        last_wifi_state_ = 0;
+    }
+    if (warning_icon_ && last_warning_state_ != 0) {
+        lv_obj_add_flag(warning_icon_, LV_OBJ_FLAG_HIDDEN);
+        last_warning_state_ = 0;
+    }
+    if (firmware_update_icon_ && last_firmware_update_state_ != 0) {
+        lv_obj_add_flag(firmware_update_icon_, LV_OBJ_FLAG_HIDDEN);
+        last_firmware_update_state_ = 0;
+    }
 }
 
 void StatusIndicatorController::update() {
+    if (!should_show_icons()) {
+        hide_all_icons();
+        return;
+    }
     update_ble_status_icon();
     update_wifi_status_icon();
     update_warning_icon();

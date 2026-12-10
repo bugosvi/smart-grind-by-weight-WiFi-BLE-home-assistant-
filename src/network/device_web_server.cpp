@@ -100,9 +100,11 @@ struct NoteBodyState {
 };
 
 constexpr uint32_t OTA_REBOOT_DELAY_MS = 1500;
+constexpr uint32_t WEB_REBOOT_DELAY_MS = 500;
 constexpr uint32_t OTA_PREPARE_TIMEOUT_MS = 15000;
 constexpr uint32_t OTA_READY_WINDOW_MS = 30000;
 constexpr size_t OTA_MIN_INTERNAL_HEAP = 64U * 1024U;
+constexpr size_t NOTE_UPLOAD_MIN_INTERNAL_HEAP = 40U * 1024U;
 constexpr size_t OTA_DOWNLOAD_TASK_STACK = 12U * 1024U;
 constexpr uint32_t UPDATE_CHECK_INTERVAL_MS = 30U * 60U * 1000U;
 constexpr uint32_t UPDATE_CHECK_RETRY_MS = 5U * 60U * 1000U;
@@ -245,6 +247,22 @@ void DeviceWebServer::update() {
         recover_from_ota_failure();
     }
 
+    uint8_t expected_note_ble = 1;  // requested
+    if (note_prepare_ble_state_.compare_exchange_strong(expected_note_ble, 2)) {  // stopping
+        if (bluetooth_manager_ && bluetooth_manager_->is_enabled() &&
+            !bluetooth_manager_->is_connected() &&
+            !bluetooth_manager_->is_transfer_active() &&
+            !is_ota_active() &&
+            !is_ota_preparing() &&
+            !is_reboot_pending() &&
+            !morning_note_store.is_upload_active() &&
+            (!grind_controller_ || !grind_controller_->is_active())) {
+            LOG_BLE("[WEB] Disabling idle Bluetooth to free memory for image upload\n");
+            bluetooth_manager_->disable();
+        }
+        note_prepare_ble_state_.store(0);  // idle
+    }
+
     if (on_device_update_pending_.load() && is_ota_ready()) {
         const String tag = latest_release_tag();
         on_device_update_pending_.store(false);
@@ -280,7 +298,7 @@ void DeviceWebServer::update() {
     }
     if (reboot_pending_.load() &&
         static_cast<int32_t>(millis() - reboot_at_ms_.load()) >= 0) {
-        LOG_BLE("[WEB OTA] Restarting device\n");
+        LOG_BLE("[WEB] Restarting device\n");
         Serial.flush();
         ESP.restart();
     }
@@ -421,6 +439,7 @@ void DeviceWebServer::recover_from_ota_failure() {
         // clean reboot into the still-valid running firmware instead.
         LOG_BLE("[WEB OTA] Scheduling clean recovery restart\n");
         reboot_at_ms_.store(millis() + OTA_REBOOT_DELAY_MS);
+        ota_reboot_pending_.store(true);
         reboot_pending_.store(true);
     }
     if (!reboot_pending_.load()) {
@@ -954,6 +973,78 @@ void DeviceWebServer::configure_routes() {
         request->send(response);
     });
 
+    server_.on(AsyncURIMatcher::exact("/api/v1/note/prepare"), HTTP_POST, [this](AsyncWebServerRequest* request) {
+        if (!request_origin_allowed(request)) {
+            request->send(403, "application/json", "{\"error\":\"Request origin is not allowed\"}");
+            return;
+        }
+        if (is_ota_active() || is_ota_preparing() || is_reboot_pending() ||
+            (grind_controller_ && grind_controller_->is_active()) ||
+            (bluetooth_manager_ && bluetooth_manager_->is_transfer_active()) ||
+            morning_note_store.is_upload_active()) {
+            request->send(409, "application/json",
+                          "{\"error\":\"Stop the grinder and other transfers before uploading\"}");
+            return;
+        }
+        if (note_prepare_ble_state_.load() != 0) {
+            AsyncWebServerResponse* response =
+                request->beginResponse(202, "application/json", "{\"preparing\":true}");
+            response->addHeader("Cache-Control", "no-store");
+            request->send(response);
+            return;
+        }
+        const size_t free_internal =
+            heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+        const bool ble_idle_and_on = bluetooth_manager_ &&
+                                     bluetooth_manager_->is_enabled() &&
+                                     !bluetooth_manager_->is_connected() &&
+                                     !bluetooth_manager_->is_transfer_active();
+        if (free_internal >= NOTE_UPLOAD_MIN_INTERNAL_HEAP || !ble_idle_and_on) {
+            AsyncWebServerResponse* response =
+                request->beginResponse(200, "application/json", "{\"ready\":true}");
+            response->addHeader("Cache-Control", "no-store");
+            request->send(response);
+            return;
+        }
+        uint8_t idle_state = 0;
+        note_prepare_ble_state_.compare_exchange_strong(idle_state, 1);
+        AsyncWebServerResponse* response =
+            request->beginResponse(202, "application/json", "{\"preparing\":true}");
+        response->addHeader("Cache-Control", "no-store");
+        request->send(response);
+    });
+
+    server_.on(AsyncURIMatcher::exact("/api/v1/reboot"), HTTP_POST, [this](AsyncWebServerRequest* request) {
+        if (!request_origin_allowed(request)) {
+            request->send(403, "application/json", "{\"error\":\"Request origin is not allowed\"}");
+            return;
+        }
+        const std::lock_guard<std::recursive_mutex> ota_lock(ota_mutex_);
+        if (is_ota_active() || is_ota_preparing() || is_reboot_pending() ||
+            (grind_controller_ && grind_controller_->is_active()) ||
+            grind_logger.is_logging_active() ||
+            (bluetooth_manager_ && bluetooth_manager_->is_transfer_active()) ||
+            morning_note_store.is_upload_active()) {
+            request->send(409, "application/json",
+                          "{\"error\":\"Cannot restart while grinding, updating, or transferring data\"}");
+            return;
+        }
+        const auto token = operation_interlock().try_acquire();
+        if (!token) {
+            request->send(409, "application/json",
+                          "{\"error\":\"Another operation is using the grinder\"}");
+            return;
+        }
+        operation_token_ = token;
+        reboot_at_ms_.store(millis() + WEB_REBOOT_DELAY_MS);
+        reboot_pending_.store(true);
+        LOG_BLE("[WEB] Restart requested via Web Studio\n");
+        AsyncWebServerResponse* response =
+            request->beginResponse(200, "application/json", "{\"restarting\":true}");
+        response->addHeader("Cache-Control", "no-store");
+        request->send(response);
+    });
+
     server_.on(AsyncURIMatcher::exact("/api/v1/ota/prepare"), HTTP_POST, [this](AsyncWebServerRequest* request) {
         const std::lock_guard<std::recursive_mutex> ota_lock(ota_mutex_);
         if (is_ota_active()) {
@@ -1286,6 +1377,7 @@ void DeviceWebServer::finish_ota(bool success) {
         ota_bluetooth_stopped_.store(false);
         ota_preparation_state_.store(OtaPreparationState::IDLE);
         reboot_at_ms_.store(millis() + OTA_REBOOT_DELAY_MS);
+        ota_reboot_pending_.store(true);
         reboot_pending_.store(true);
     } else {
         recover_from_ota_failure();

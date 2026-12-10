@@ -8,7 +8,8 @@ void ConfirmScreen::create() {
     lv_obj_align(screen, LV_ALIGN_TOP_MID, 0, 0);
     lv_obj_set_style_bg_opa(screen, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(screen, 0, 0);
-    lv_obj_set_style_pad_ver(screen, 6, 0);
+    lv_obj_set_style_pad_top(screen, 14, 0);
+    lv_obj_set_style_pad_bottom(screen, 6, 0);
     lv_obj_set_style_pad_hor(screen, 0, 0);
     lv_obj_set_style_pad_gap(screen, 5, 0);
     

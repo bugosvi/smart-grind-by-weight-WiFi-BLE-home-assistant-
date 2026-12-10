@@ -30,6 +30,7 @@ public:
         MENU_BACK,
         MENU_REFRESH_STATS,
         MENU_INSTALL_UPDATE,
+        MENU_RESTART,
         BLE_TOGGLE,
         BLE_STARTUP_TOGGLE,
         LOGGING_TOGGLE,

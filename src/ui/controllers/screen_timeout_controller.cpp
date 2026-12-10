@@ -128,6 +128,7 @@ void ScreenTimeoutController::update() {
             morning_note_store.report_preview_outcome(false);
         }
         preview_active_ = false;
+        immediate_note_active_ = false;
         restore_normal_display(display);
         return;
     }
@@ -184,10 +185,24 @@ void ScreenTimeoutController::update() {
                                   !screensaver_controller_->is_showing_morning_note();
         if (expired || fresh_touch || fresh_weight || overlay_gone) {
             preview_active_ = false;
+            if (fresh_touch || fresh_weight) {
+                dismissed_note_revision_ = last_seen_note_revision_;
+            }
             restore_normal_display(display);
             settings_applied_at_ms_ = now;
         }
         return;
+    }
+
+    const bool on_ready = ui_manager_->state_machine &&
+                          ui_manager_->state_machine->is_state(UIState::READY);
+
+    // Clear auto-trigger and dismissal latches once no note is due so future
+    // scheduled windows (including the next day's daily window) trigger cleanly.
+    if (!note_due_cached_) {
+        was_note_due_ = false;
+        auto_triggered_note_revision_ = 0;
+        dismissed_note_revision_ = 0;
     }
 
     // Use the age of the most recent real activity. Comparing the ends of a
@@ -204,7 +219,90 @@ void ScreenTimeoutController::update() {
     const bool should_dim = idle_state != DisplayIdleState::ACTIVE;
     const bool should_turn_off = idle_state == DisplayIdleState::PANEL_OFF;
 
+    // Maintain an immediately-displayed active Morning Note until dismissed by
+    // touch/weight activity, navigation away from READY, or window end/clear.
+    if (immediate_note_active_) {
+        const uint32_t elapsed_ms = now - immediate_note_shown_at_ms_;
+        const bool fresh_touch = (elapsed_ms > 150U) && (ms_since_touch < elapsed_ms);
+        const bool fresh_weight = last_weight_activity_ms_ != immediate_note_start_weight_ms_;
+        const bool overlay_gone = !screensaver_controller_ ||
+                                  !screensaver_controller_->is_showing_morning_note();
+        if (!note_due_cached_) {
+            immediate_note_active_ = false;
+            if (!should_dim) {
+                restore_normal_display(display);
+                return;
+            }
+            // Fall through to idle handling so the overlay exits cleanly into
+            // the idle screensaver or panel-off state without flashing full brightness.
+        } else if (fresh_touch || fresh_weight || !on_ready || overlay_gone) {
+            if (fresh_touch || fresh_weight) {
+                dismissed_note_revision_ = last_seen_note_revision_;
+                settings_applied_at_ms_ = now;
+            }
+            restore_normal_display(display);
+            return;
+        } else {
+            if (active_note_revision_ != last_seen_note_revision_) {
+                if (!try_show_due_morning_note(now)) {
+                    restore_normal_display(display);
+                    return;
+                }
+                auto_triggered_note_revision_ = last_seen_note_revision_;
+                immediate_note_shown_at_ms_ = now;
+                immediate_note_start_weight_ms_ = last_weight_activity_ms_;
+            }
+            account_morning_note_display(now);
+            display->set_brightness(dimmed_brightness());
+            screen_dimmed_ = true;
+            if (panel_off_ || !display->is_panel_powered_on()) {
+                display->set_panel_power(true);
+                panel_off_ = false;
+            }
+            return;
+        }
+    }
+
+    // Immediately show an active Morning Note on the home screen when a newly
+    // saved/updated note is due now or a scheduled window just became active,
+    // without waiting for idle_timeout_ms.
+    if (!should_dim && note_due_cached_ && on_ready && screensaver_controller_) {
+        const bool startup_splash_active =
+            !screen_dimmed_ && screensaver_controller_->is_visible() &&
+            !screensaver_controller_->is_showing_morning_note();
+        const bool newly_saved_or_updated =
+            last_seen_note_revision_ != auto_triggered_note_revision_;
+        const bool window_just_started = !was_note_due_ && note_due_cached_;
+        const bool already_dismissed =
+            last_seen_note_revision_ == dismissed_note_revision_;
+
+        if (!startup_splash_active &&
+            !screensaver_controller_->is_showing_morning_note() &&
+            (newly_saved_or_updated || window_just_started) &&
+            !already_dismissed) {
+            if (try_show_due_morning_note(now)) {
+                immediate_note_active_ = true;
+                immediate_note_shown_at_ms_ = now;
+                immediate_note_start_weight_ms_ = last_weight_activity_ms_;
+                auto_triggered_note_revision_ = last_seen_note_revision_;
+                was_note_due_ = true;
+                account_morning_note_display(now);
+                display->set_brightness(dimmed_brightness());
+                screen_dimmed_ = true;
+                if (panel_off_ || !display->is_panel_powered_on()) {
+                    display->set_panel_power(true);
+                    panel_off_ = false;
+                    LOG_BLE("[NOTE] Woke AMOLED panel for active morning note\n");
+                }
+                return;
+            }
+        }
+    }
+
     if (!should_dim) {
+        if (screensaver_controller_ && screensaver_controller_->is_showing_morning_note()) {
+            dismissed_note_revision_ = last_seen_note_revision_;
+        }
         if (screen_dimmed_ || panel_off_ ||
             (screensaver_controller_ && screensaver_controller_->is_showing_morning_note())) {
             restore_normal_display(display);
@@ -217,6 +315,8 @@ void ScreenTimeoutController::update() {
     // Load the note overlay before enabling panel power so waking from sleep
     // never flashes ReadyScreen or strands the panel on if loading fails.
     if (note_due_cached_ && screensaver_controller_ && try_show_due_morning_note(now)) {
+        auto_triggered_note_revision_ = last_seen_note_revision_;
+        was_note_due_ = true;
         account_morning_note_display(now);
         display->set_brightness(dimmed_brightness());
         screen_dimmed_ = true;
@@ -312,6 +412,7 @@ void ScreenTimeoutController::restore_normal_display(DisplayManager* display) {
     }
 
     active_note_revision_ = 0;
+    immediate_note_active_ = false;
     screen_dimmed_ = false;
     panel_off_ = false;
 }

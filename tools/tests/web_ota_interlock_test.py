@@ -115,8 +115,9 @@ struct GrindController {
     bool start_grind(float,uint32_t,GrindMode,const RemoteGrindOptions& = {});
 } controller;
 struct BluetoothManager {
-    bool enabled=false, transferring=false;
+    bool enabled=false, connected=false, transferring=false;
     bool is_enabled() const { return enabled; }
+    bool is_connected() const { return connected; }
     bool is_transfer_active() const { return transferring; }
     void disable() { enabled=false; }
 } bluetooth;

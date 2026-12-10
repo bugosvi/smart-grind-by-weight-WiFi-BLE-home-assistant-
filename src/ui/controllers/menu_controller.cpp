@@ -12,6 +12,11 @@
 #include "../../controllers/grind_controller.h"
 #include "../../controllers/grind_mode_traits.h"
 #include "../../logging/grind_logging.h"
+#ifndef SMART_GRIND_SIM
+#include "../../network/device_web_server.h"
+#include "../../system/morning_note_store.h"
+#endif
+#include "../../system/operation_interlock.h"
 #include "../../system/diagnostics_controller.h"
 #include "../../system/screensaver_settings.h"
 #include "../../system/statistics_manager.h"
@@ -43,6 +48,7 @@ void MenuUIController::register_events() {
     EventBridgeLVGL::register_handler(ET::MENU_BACK, [this](lv_event_t*) { handle_back(); });
     EventBridgeLVGL::register_handler(ET::MENU_REFRESH_STATS, [this](lv_event_t*) { handle_refresh_stats(); });
     EventBridgeLVGL::register_handler(ET::MENU_INSTALL_UPDATE, [this](lv_event_t*) { handle_install_update(); });
+    EventBridgeLVGL::register_handler(ET::MENU_RESTART, [this](lv_event_t*) { handle_restart(); });
 
     EventBridgeLVGL::register_handler(ET::BLE_TOGGLE, [this](lv_event_t*) { handle_ble_toggle(); });
     EventBridgeLVGL::register_handler(ET::BLE_STARTUP_TOGGLE, [this](lv_event_t*) { handle_ble_startup_toggle(); });
@@ -83,6 +89,35 @@ void MenuUIController::handle_install_update() {
     if (ui_manager_ && ui_manager_->status_indicator_controller_) {
         ui_manager_->status_indicator_controller_->prompt_firmware_update();
     }
+}
+
+void MenuUIController::handle_restart() {
+    if (!ui_manager_) return;
+
+    auto* grind_controller = ui_manager_->get_grind_controller();
+    if (grind_controller && grind_controller->is_active()) {
+        return;
+    }
+#ifndef SMART_GRIND_SIM
+    if (device_web_server.is_ota_active() ||
+        device_web_server.is_ota_preparing() ||
+        device_web_server.is_reboot_pending() ||
+        morning_note_store.is_upload_active() ||
+        grind_logger.is_logging_active() ||
+        (ui_manager_->bluetooth_manager && ui_manager_->bluetooth_manager->is_transfer_active())) {
+        return;
+    }
+#endif
+
+    ui_manager_->show_confirmation(
+        "RESTART DEVICE",
+        "Restart the grinder now?\n\nSaved settings and Wi-Fi will be kept.",
+        "RESTART",
+        lv_color_hex(THEME_COLOR_WARNING),
+        [this]() { perform_restart(); },
+        "CANCEL",
+        [this]() { return_to_menu(); }
+    );
 }
 
 void MenuUIController::update() {
@@ -778,6 +813,39 @@ void MenuUIController::perform_factory_reset() {
 
     delay(100);
     esp_restart();
+}
+
+void MenuUIController::perform_restart() {
+    if (!ui_manager_) return;
+
+    auto* grind_controller = ui_manager_->get_grind_controller();
+    if (grind_controller && grind_controller->is_active()) {
+        return_to_menu();
+        return;
+    }
+#ifndef SMART_GRIND_SIM
+    if (device_web_server.is_ota_active() ||
+        device_web_server.is_ota_preparing() ||
+        device_web_server.is_reboot_pending() ||
+        morning_note_store.is_upload_active() ||
+        grind_logger.is_logging_active() ||
+        (ui_manager_->bluetooth_manager && ui_manager_->bluetooth_manager->is_transfer_active())) {
+        return_to_menu();
+        return;
+    }
+    const auto token = operation_interlock().try_acquire();
+    if (!token) {
+        return_to_menu();
+        return;
+    }
+    LOG_BLE("[SYSTEM] Restarting device from menu\n");
+    Serial.flush();
+    delay(100);
+    ESP.restart();
+#else
+    LOG_BLE("[SYSTEM] Restarting device from menu\n");
+    return_to_menu();
+#endif
 }
 
 void MenuUIController::execute_purge_operation() {

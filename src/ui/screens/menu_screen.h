@@ -93,6 +93,7 @@ private:
     lv_obj_t* cal_button;
     lv_obj_t* motor_test_button;
     lv_obj_t* autotune_button;
+    lv_obj_t* restart_button = nullptr;
     lv_obj_t* scale_weight_label;
     lv_obj_t* scale_tare_button;
 
@@ -153,6 +154,7 @@ public:
     lv_obj_t* get_reset_button() const { return reset_button; }
     lv_obj_t* get_motor_test_button() const { return motor_test_button; }
     lv_obj_t* get_autotune_button() const { return autotune_button; }
+    lv_obj_t* get_restart_button() const { return restart_button; }
     bool is_scale_page_active() const { return scale_active; }
     lv_obj_t* get_ble_toggle() const { return ble_toggle; }
     lv_obj_t* get_ble_startup_toggle() const { return ble_startup_toggle; }
