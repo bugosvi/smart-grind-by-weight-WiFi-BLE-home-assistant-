@@ -1,45 +1,24 @@
-# Smart Grind-by-Weight
+# Smart Grind-by-Weight (Wi-Fi · BLE · Home Assistant · Web Studio)
 
-[![Latest release](https://img.shields.io/github/v/release/Clinteastman/smart-grind-by-weight?display_name=tag&logo=github)](https://github.com/Clinteastman/smart-grind-by-weight/releases/latest)
-[![Firmware](https://github.com/Clinteastman/smart-grind-by-weight/actions/workflows/firmware.yml/badge.svg)](https://github.com/Clinteastman/smart-grind-by-weight/actions/workflows/firmware.yml)
-[![Desktop simulator](https://github.com/Clinteastman/smart-grind-by-weight/actions/workflows/simulator.yml/badge.svg)](https://github.com/Clinteastman/smart-grind-by-weight/actions/workflows/simulator.yml)
-[![Web flasher](https://github.com/Clinteastman/smart-grind-by-weight/actions/workflows/deploy-web-flasher.yml/badge.svg)](https://github.com/Clinteastman/smart-grind-by-weight/actions/workflows/deploy-web-flasher.yml)
-[![Downloads](https://img.shields.io/github/downloads/Clinteastman/smart-grind-by-weight/total?logo=github&label=downloads)](https://github.com/Clinteastman/smart-grind-by-weight/releases)
-[![Hardware](https://img.shields.io/badge/hardware-Waveshare%20V1%20%7C%20V2-6f42c1)](docs/GRINDER_COMPATIBILITY.md)
+[![Hardware](https://img.shields.io/badge/hardware-Waveshare%20V1%20%7C%20V2%20(Rev1.1)-6f42c1)](docs/GRINDER_COMPATIBILITY.md)
 [![License: GPL v3](https://img.shields.io/badge/license-GPLv3-blue.svg)](LICENSE)
+
+> [!NOTE]
+> **Built on the shoulders of the original creators.** This project is made possible thanks to the original **[Smart Grind-by-Weight](https://github.com/jaapp/smart-grind-by-weight)** created by **[Jaap Pieroen (@jaapp)](https://github.com/jaapp)**, and the community-maintained V2/Wi-Fi/Home Assistant fork by **[Clinteastman](https://github.com/Clinteastman/smart-grind-by-weight)** and its contributors. All retained commit history preserves original authorship under GPLv3.
+
+Turn a compatible coffee grinder (such as the **Eureka Mignon Specialità**) into a precise, touch-controlled grind-by-weight system using a **Waveshare ESP32-S3 1.64" AMOLED** board and a **T70 load cell**.
+Smart Grind measures live coffee flow and post-stop coast delay, stops the motor predictively before the target weight, and uses controlled finishing pulses to land right on target — controllable from the touchscreen, a local Wi-Fi web studio, or Home Assistant.
 
 > [!TIP]
 > **Using Home Assistant?** Add automatic discovery, live local-push sensors,
 > grinder controls and firmware-update reporting with the companion
 > **[Smart Grind by Weight Home Assistant integration →](https://github.com/Clinteastman/smart-grind-home-assistant)**
 
-Turn a compatible coffee grinder into a precise, touch-controlled
-grind-by-weight system using a Waveshare ESP32-S3 AMOLED board and load cell.
-Smart Grind learns the grinder's live flow and stopping delay, switches the
-motor off before the target, then uses controlled pulses to finish the dose.
-
-> **Community-maintained fork.** This repository continues the
-> [original Smart Grind-by-Weight project](https://github.com/jaapp/smart-grind-by-weight)
-> with tested hardware support and new releases while upstream maintenance is
-> limited. The original project, author and community contributors remain
-> credited, and retained commits preserve their authorship.
-
-**[Flash firmware](https://clinteastman.github.io/smart-grind-by-weight/)** ·
-**[Build & installation guide](docs/DOC.md#start-here)** ·
-**[What's new in v1.5.9](CHANGELOG.md#159---2026-09-06)** ·
+**[Verified Parts List (BOM)](#verified-v2-rev11-parts-list-bom)** ·
+**[Build & installation guide](docs/HARDWARE_INSTALLATION.md)** ·
+**[Bench testing checklist](docs/BENCH_TESTING.md)** ·
+**[Interactive guides](#interactive-browser-guides)** ·
 **[Troubleshooting](docs/TROUBLESHOOTING.md)**
-
-> [!TIP]
-> **Firmware installation stuck at 0%?** The v1.5.9 hotfix repairs a download
-> timing bug and adds clear update-failure feedback. Once it appears in
-> [GitHub Releases](https://github.com/Clinteastman/smart-grind-by-weight/releases),
-> download its matching V1 or V2 application `.bin` and use **System & updates →
-> Manual firmware file → Upload firmware** if your current automatic installer
-> fails. No USB connection or settings reset is needed. Read the
-> [hotfix notes](CHANGELOG.md#159---2026-09-06).
-
-See [release validation](docs/RELIABILITY_RELEASE.md) for the tested candidate
-and coverage limits. The release badge above identifies the latest published build.
 
 <table>
 <tr>
@@ -56,50 +35,70 @@ https://github.com/user-attachments/assets/e20ce3e2-417e-4a3b-bb48-05591fce9418
 </tr>
 </table>
 
-## Features
+## What's new in this fork
+
+In addition to the full `jaapp` + `Clinteastman` baseline (V1 & V2 Waveshare support, Wi-Fi provisioning, OTA updates, and Home Assistant integration), this fork adds:
+
+- **Italian Portafilter AMOLED grinding screen** (`Portafilter` layout) with an animated espresso mound fill, live dual-curve mini-chart (weight + flow rate), centered live readout, and final target deviation.
+- **Morning Notes** — draw or type a note in Smart Grind Studio and display it on the AMOLED immediately (`Show now`), on a specific date, or on a daily morning schedule, with automatic browser timezone/DST sync, BLE heap pre-freeing (`/api/v1/note/prepare`), and pixel-shift AMOLED burn-in protection.
+- **Smart Grind Studio & Coffee Period Analytics** — upgraded responsive PWA at `http://smartgrind.local` with period filtering (`Today`, `7 Days`, `30 Days`, `All saved`, `Custom`), daily coffee throughput bar chart, lifetime grinder stats (`/api/v1/stats`), 250 g bag equivalents, and CSV export.
+- **Persistent 180° Display & Touch Rotation** — live `Rotate display 180° (upside-down mount)` toggle in Web Studio (`rotate_180`, stored in NVS) that flips both the framebuffer (V1 & V2) and capacitive touch coordinates immediately without rebooting.
+- **Manual Mode Start/Stop ↔ Hold-to-Grind** — configurable toggle on both the touchscreen (`Menu → Grind Settings → Manual Hold`) and Smart Grind Studio so manual grinding works either tap-to-start/tap-to-stop or press-and-hold.
+- **Zero-Shot + Adaptive Cross-Shot Coast Learning** — predicts motor stop without pre-training, gently refines learned coast across repeat shots (`EMA 30%`), applies fast-attack correction on predictive overshoot, and automatically resets to zero-shot when flow shifts by >25% (new beans or grind dial change).
+- **Remote Safety & Guarded Restart** — Cup Interlock, No-Flow Watchdog, and interlocked Restart controls on both the touchscreen (`Menu → System → Restart`) and Web Studio (`POST /api/v1/reboot`).
+- **Automated USB / HTTP / WebSocket Bench Test Runner** — [`tools/bench_test.py`](tools/bench_test.py) flashes V1 or V2, monitors serial boot logs, detects the board IP, and runs end-to-end API/WebSocket/safety checks before connecting mains power.
+
+## Core features
 
 - **Accurate grind-by-weight control** with predictive motor stopping,
   controlled finishing pulses and a configurable control tolerance of
   ±0.03 g.
 - **Three editable profiles** for Single, Double and Custom doses, synchronized
   between the touchscreen and browser.
-- **Target-free Manual mode** with one-tap start/stop, large optional live
-  weight and TARE controls, elapsed time, motor-only lifetime accounting and an
-  independent 30-second safety cutoff.
+- **Target-free Manual mode** with selectable Start/Stop or Hold-to-Grind, large
+  optional live weight and TARE controls, elapsed time, motor-only lifetime
+  accounting and an independent 30-second safety cutoff.
 - **Grind-by-time mode** for the original timed workflow, including pause and
   resume and operation without a load cell.
-- **Responsive AMOLED interface** with chart and arc views, faster partial
-  display updates and reliable short-swipe gestures.
-- **Adjustable coast compensation** from 70% to 150%, stored on the grinder;
-  the neutral 100% default preserves the original behaviour.
-- **Automatic or manual motor-latency tuning** with a guarded 30–300 ms manual
-  fallback on both the touchscreen and web interface when Pulse Tune cannot
-  complete reliably.
-- **Configurable automatic-start threshold** for cup or portafilter detection,
-  editable from the touchscreen or web interface with the original 50 g
-  behaviour retained by default.
-- **Built-in screensavers** plus custom RGB565 image upload and an optional
-  live GaggiMate status view, with configurable brightness, startup display
-  and idle timeout. An optional second delay can turn the AMOLED panel fully
-  off; leaving it disabled keeps the screensaver visible indefinitely.
-- **Local Wi-Fi web app** with light/dark themes, live weight and flow, saved
-  dose selection, round start/stop control, settings, grind history, analytics
-  and data downloads.
+- **Responsive AMOLED interface** with Portafilter, Telemetry Chart, and Minimal
+  Arc views, faster partial display updates, 180° mount rotation, and reliable
+  short-swipe gestures.
+- **Adjustable coast compensation** from 70% to 150% and **automatic or manual
+  motor-latency tuning** (30–300 ms).
+- **Built-in screensavers** (`Minimal`, `Orbit`, `Black`, `GaggiMate`) plus
+  custom RGB565 image upload, configurable brightness, idle timeout, and an
+  optional second delay to power the AMOLED panel completely off.
 - **Wi-Fi setup on the device** with network scanning, a secured captive portal,
-  QR access, Improv Serial provisioning and `smartgrind.local` discovery.
-- **One-click firmware updates from GitHub**, with automatic stable-release
-  checks, a touchscreen update indicator and on-device installer, strict V1/V2
-  image selection, plus manual Wi-Fi/Bluetooth upload and USB recovery.
-- **On-device diagnostics** with downloadable retained startup/runtime logs.
-- **Checked settings saves and stronger fault handling**, including runtime
-  save confirmation, stale-scale stops and coordinated motor/update operations.
-- **V1 and V2 Waveshare support**, reproducible CI builds, a public web flasher
-  and a deterministic Windows desktop simulator for development.
+  QR access, Improv Serial provisioning, `smartgrind.local` discovery, and
+  guarded Wi-Fi / BLE / USB firmware updates.
 
 Network clients request a selected-profile start or stop through the same grind
 controller used by the touchscreen; they never drive the relay directly. The
 firmware remains responsible for load-cell checks, state transitions and motor
 safety.
+
+## Verified V2 (`Rev1.1`) Parts List (BOM)
+
+These exact components were purchased and verified on a **Waveshare 1.64" AMOLED `Rev1.1` (V2 / `SH8601`)** build (see [HARDWARE_INSTALLATION.md](docs/HARDWARE_INSTALLATION.md#parts-list) for full wiring diagrams and alternative links):
+
+| Component | Link | Notes & Real-World Warnings |
+| --- | --- | --- |
+| **Waveshare ESP32-S3 1.64" AMOLED** | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | Arrives printed `Rev1.1` on the back PCB — this is **V2 (`SH8601`)**! Flash `--hardware v2` and wire `HX711 SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16` (**never GPIO 18**). |
+| **T70 1 kg Load Cell** | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm (`: :` hole pattern); supports both dosing cups and portafilters. |
+| **HX711 ADC Module (Red, Shielded)** | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | Red shielded board for lower EMI noise. Solder load-cell shield wire to `GND`. |
+| **1000 µF Capacitors (10-pack)** | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a 10-pack and test first:** our first capacitor was defective and pulled the 5 V rail down to **2.6 V**; replacing it from the pack fixed it immediately. |
+| **JST-PH 4-Pin Cable** | [AliExpress (Female)](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Gender note:** this link is **female** (we cut and soldered it directly). For plug-and-play without soldering, order a **MALE JST-PH 4-pin** plug instead! |
+| **Hookup Wires** | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Keep load cell → HX711 leads short (~10 cm). |
+| **M3 × 8 mm Screws** | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | For mounting the T70 load cell and cup/portafilter holder. |
+| **4× M2 × 5 mm / 6 mm Screws** | Standard hardware | **⚠️ Missing from original BOM!** Needed to mount the Waveshare board onto `Waveshare AMOLED 1_64 adapter.stl` (4.2 mm boss + ~1.6 mm PCB — do not exceed 6 mm). |
+
+## Interactive browser guides
+
+Open any of these standalone HTML guides directly in a browser:
+
+- [`docs/amoled-interactive-guide.html`](docs/amoled-interactive-guide.html) — Interactive AMOLED touchscreen simulator (Portafilter layout, Manual Hold vs Start/Stop, screens, and guided walkthrough)
+- [`docs/smart-grind-studio-preview.html`](docs/smart-grind-studio-preview.html) — Interactive Smart Grind Studio preview with Desktop / Tablet / Mobile responsive switcher and Coffee Stats analytics
+- [`docs/assembly-guide-3D.html`](docs/assembly-guide-3D.html) — Interactive 3D step-by-step mechanical assembly guide for the Eureka Mignon Specialità
 
 ## Web interface
 
@@ -230,11 +229,15 @@ possible. Tested V1 hardware feedback is particularly useful.
 
 ## Credits
 
-- Smart Grind-by-Weight was originally created by
-  [Jaap Pieroen (@jaapp)](https://github.com/jaapp). This fork retains Jaap's
-  original commit history and remains licensed under GPLv3. The
-  [upstream README](https://github.com/jaapp/smart-grind-by-weight#readme)
+- **Original Project & Creator:** Smart Grind-by-Weight was originally created by
+  [Jaap Pieroen (@jaapp)](https://github.com/jaapp) ([jaapp/smart-grind-by-weight](https://github.com/jaapp/smart-grind-by-weight)).
+  This fork retains Jaap's original commit history and remains licensed under
+  GPLv3. The [upstream README](https://github.com/jaapp/smart-grind-by-weight#readme)
   preserves the original author's project introduction and personal note.
+- **Community Fork & V2 / Wi-Fi / Home Assistant Foundation:** Built directly on
+  [Clinteastman's community-maintained fork](https://github.com/Clinteastman/smart-grind-by-weight),
+  which added Waveshare V2 (`SH8601`) support, Wi-Fi Web UI, OTA, desktop
+  simulator, and the companion Home Assistant integration.
 - v1.5 incorporates reviewed contributions from
   [Randy1st](https://github.com/Randy1st),
   [Woutifier](https://github.com/Woutifier),

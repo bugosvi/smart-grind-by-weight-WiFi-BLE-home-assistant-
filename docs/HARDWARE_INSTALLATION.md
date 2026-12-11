@@ -17,7 +17,24 @@ generation or confirmed grinder compatibility.
 
 ## Parts list
 
-> **Note:** All links are **for reference only** — sellers and items are **not personally verified** unless explicitly stated.
+### Verified V2 (`Rev1.1`) Builder BOM & Field Notes
+
+The following exact parts were purchased and physically verified on a **Waveshare 1.64" AMOLED `Rev1.1` (SH8601 / V2)** build:
+
+| Component | Verified Link | Practical Builder Notes |
+| --- | --- | --- |
+| **Waveshare ESP32-S3 1.64" AMOLED Touch Display** | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | Ships marked `Rev1.1` on the back PCB — this is **V2 (`SH8601`)** hardware! Flash `--hardware v2` and use V2 wiring (`SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16`). |
+| **T70 1 kg Load Cell** | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm rectangular 4-hole pattern (`: :`); handles both dosing cups and heavy portafilters. |
+| **HX711 ADC Module (Red, Shielded)** | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | Choose the **red shielded** variant to minimize EMI noise from the grinder motor and Wi-Fi radio. |
+| **1000 µF Electrolytic Capacitors (10-pack)** | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a multi-pack (e.g. 10 pcs) and test before powering the ESP32!** On our build, the very first capacitor out of the bag was faulty and dragged the 5 V rail down to **2.6 V**. Replacing it with a fresh capacitor from the pack immediately restored a clean 5 V rail. Always verify polarity and measure 5 V with a multimeter. |
+| **JST-PH 4-Pin Cable (Eureka harness)** | [AliExpress (Female — reference only)](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Plug gender warning:** This specific link is a **female** connector, so we cut the plug off and soldered directly to the harness. If you want a plug-and-play, solder-free connection to the Eureka cable, **order a MALE JST-PH 4-pin connector instead!** |
+| **Silicone / Hookup Wires** | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Used for HX711, power, and motor control routing. Keep the load cell → HX711 run short (~10 cm). |
+| **M3 × 8 mm Screws** | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | Used for mounting the T70 load cell (`Back plate` and `Cup / Portafilter holder`). |
+| **4× M2 × 5 mm (or M2 × 6 mm) Screws *(missing from original BOM!)*** | Standard hardware / AliExpress | **Required to fasten the Waveshare 1.64" AMOLED board to `Waveshare AMOLED 1_64 adapter.stl`!** The original parts list omitted these. The 3D-printed screen adapter has 4.2 mm deep bosses (+ ~1.6 mm PCB thickness), so **M2 × 5 mm** or **M2 × 6 mm** pan/socket-head screws fit cleanly (do **not** exceed 6 mm or the screw tips can press into the front glass/bezel). |
+
+### Original Reference Parts List
+
+> **Note:** The links below are **for reference only** — sellers and items are **not personally verified** unless explicitly stated.
 
 - **[Waveshare ESP32-S3 1.64" AMOLED Touch Display](https://www.waveshare.com/esp32-s3-touch-amoled-1.64.htm)** — Main controller. Waveshare has shipped incompatible V1 and V2 display revisions; confirm the revision before flashing.
 - **[HX711 ADC module](https://nl.aliexpress.com/item/1005006851380544.html)** — Load cell amplifier
@@ -34,7 +51,8 @@ generation or confirmed grinder compatibility.
     - [T70 1 kg](https://nl.aliexpress.com/item/1005008658337192.html)
     - [P70 1 kg](https://nl.aliexpress.com/item/1005006257978435.html) (looks compatible with T70, not personally tested)
   - **Tested:** Only the 1 kg T70 and 0.3 kg Mavin load cells have been personally verified
-- **6× M3 screws** (≈10 mm) — Mounting hardware
+- **6× M3 screws** (≈8–10 mm) — Load cell & cup holder mounting hardware
+- **4× M2 × 5 mm / 6 mm screws** — Waveshare screen-to-adapter mounting hardware
 - **1000 µF capacitor** (≥10 V) — Brownout protection. Smaller values may work; larger voltage ratings (e.g. 25V) are fine but physically bigger, so check fitment. [Example (untested)](https://nl.aliexpress.com/item/1005006037906723.html)
 - **Wires & Dupont connectors** — General wiring
   Example: [22 AWG silicone wire set](https://www.aliexpress.com/item/2255800441309579.html)
