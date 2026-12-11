@@ -84,7 +84,9 @@ struct ProfileController {
 };
 struct Display {
     float brightness = 0.5f;
+    bool rotate_180 = false;
     void set_brightness(float value) { brightness = value; }
+    void set_rotate_180(bool value) { rotate_180 = value; }
 };
 struct HardwareManager {
     Preferences* prefs;
@@ -135,6 +137,11 @@ int main() {
     assert(ScreensaverSettings::stored.display_off_enabled);
     assert(ScreensaverSettings::stored.display_off_delay_s == 7200);
     update.has_display_off_enabled = update.has_display_off_delay_s = true;
+    // Rotate 180° persists and applies live when explicitly provided.
+    update.has_rotate_180 = true; update.rotate_180 = true;
+    assert(api.apply_settings(update));
+    assert(hw.display.rotate_180);
+    update.has_rotate_180 = false; update.rotate_180 = false;
     for (int failure = 1; failure <= total_writes; ++failure) {
         Preferences::reset(); Preferences::fail_write = failure;
         control.motor_response_latency_ms = 50; control.coast_ratio_ = 1;

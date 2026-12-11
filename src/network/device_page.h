@@ -666,6 +666,7 @@ textarea{resize:vertical;min-height:92px;line-height:1.45}
               <label class="check"><input id="screensaverStartup" type="checkbox"><span>Show on startup</span></label>
               <label class="check"><input id="screensaverSleep" type="checkbox"><span>Show while idle</span></label>
               <label class="check"><input id="displayOffEnabled" type="checkbox"><span>Fully turn AMOLED off after extra delay</span></label>
+              <label class="check"><input id="rotate180" type="checkbox"><span>Rotate display 180° (upside-down mount)</span></label>
             </div>
 
             <div class="group-title" style="margin-bottom:8px">Screensaver design</div>
@@ -1585,6 +1586,7 @@ async function loadSettings({throwOnError=false}={}){
     $('brightnessOut').value=`${s.display.brightness}%`;$('screensaverBrightnessOut').value=`${s.display.screensaver_brightness}%`;
     setCheck('screensaverStartup',s.display.screensaver_startup);setCheck('screensaverSleep',s.display.screensaver_sleep);
     setCheck('displayOffEnabled',s.display.display_off_enabled);
+    setCheck('rotate180',!!s.display.rotate_180);
     $('idleTimeout').value=s.display.screensaver_idle_timeout_s;$('displayOffDelay').value=s.display.display_off_delay_s;
     $('displayOffDelay').disabled=!s.display.display_off_enabled;$('startupTimeout').value=s.display.screensaver_startup_timeout_s;
     $('gaggimateHost').value=s.display.gaggimate_host||'gaggimate.local';
@@ -1614,7 +1616,7 @@ function settingsBody(){
     screensaver_idle_timeout_s:$('idleTimeout').value,screensaver_startup_timeout_s:$('startupTimeout').value,
     display_off_enabled:$('displayOffEnabled').checked?'1':'0',display_off_delay_s:$('displayOffDelay').value,
     screensaver_style:state.screensaverStyle||'minimal',gaggimate_host:$('gaggimateHost').value.trim(),
-    grind_layout:state.grindLayout||'arc',bluetooth_startup:$('bluetoothStartup').checked?'1':'0'
+    grind_layout:state.grindLayout||'arc',rotate_180:$('rotate180').checked?'1':'0',bluetooth_startup:$('bluetoothStartup').checked?'1':'0'
   });
   for(let i=0;i<3;i++){q.set(`weight${i}`,$(`weight${i}`).value);q.set(`time${i}`,$(`time${i}`).value);}
   return q;

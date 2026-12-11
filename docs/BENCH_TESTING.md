@@ -44,7 +44,7 @@ python3 tools/bench_test.py --host smartgrind.local
 
 ## Stage 1 — AMOLED Display, Touch & Screen Transitions
 
-- [ ] Display renders sharply in the right orientation with no flicker or LVGL artifacts.
+- [ ] Display renders sharply in the right orientation with no flicker or LVGL artifacts. (If the screen is physically mounted upside-down, toggle **Rotate display 180°** (`rotate_180`) in **Smart Grind Studio → Settings → Display, layout & screensaver** — both display output and touch coordinates flip live and persist across reboots.)
 - [ ] Touch responds accurately in all four corners (switching profiles, Grind button, scrolling settings).
 - [ ] Adjust brightness and screensaver toggles on-device in **`MENU → Display`** (or in Web Studio), and select **Portafilter Screen** (`grind_layout`) in **Smart Grind Studio → Settings → Display, layout & screensaver**; then restart the board (via on-device **`MENU → Restart`**, Web Studio **`Settings → System & updates → Restart grinder`**, or USB power cycle) and confirm all display and layout settings persist.
 - [ ] Let the board sit until **Screen Timeout / Idle** dims or sleeps the panel, then tap to verify clean wake-up.

@@ -1043,6 +1043,10 @@ bool DeviceApi::queue_settings_update(AsyncWebServerRequest* request) {
             grind_layout_valid = false;
         }
     }
+    if (request->hasParam("rotate_180", true)) {
+        settings.has_rotate_180 = true;
+        settings.rotate_180 = form_bool(value("rotate_180"));
+    }
     settings.bluetooth_startup = form_bool(value("bluetooth_startup"));
 
     bool valid = grind_layout_valid &&
@@ -1159,6 +1163,13 @@ bool DeviceApi::apply_settings(const DeviceSettingsUpdate& update) {
     }
     saved = put_bool("screensaver", "startup", settings.screensaver_startup) && saved;
     saved = put_bool("screensaver", "sleep", settings.screensaver_sleep) && saved;
+    if (settings.has_rotate_180) {
+        const bool rot_saved = put_bool("display", "rotate_180", settings.rotate_180);
+        saved = rot_saved && saved;
+        if (rot_saved && hardware_->get_display()) {
+            hardware_->get_display()->set_rotate_180(settings.rotate_180);
+        }
+    }
     saved = put_bool("bluetooth", "startup", settings.bluetooth_startup) && saved;
 
     Preferences brightness;
@@ -1266,7 +1277,7 @@ void DeviceApi::refresh_settings_cache() {
              "\"screensaver_idle_timeout_s\":%u,\"screensaver_startup_timeout_s\":%u,"
              "\"display_off_enabled\":%s,\"display_off_delay_s\":%u,"
              "\"screensaver_style\":\"%s\",\"has_custom_screensaver\":%s,"
-             "\"gaggimate_host\":\"%s\",\"grind_layout\":\"%s\"},"
+             "\"gaggimate_host\":\"%s\",\"grind_layout\":\"%s\",\"rotate_180\":%s},"
              "\"bluetooth_startup\":%s}",
              profile.current_profile,
              profile.mode == GrindMode::TIME ? "time" : "weight",
@@ -1291,6 +1302,7 @@ void DeviceApi::refresh_settings_cache() {
              screensaver_timing.display_off_delay_s,
              screensaver_style.c_str(), LittleFS.exists(BLE_IMAGE_FILENAME) ? "true" : "false",
              gaggimate_host.c_str(), grind_layout_name,
+             read_bool("display", "rotate_180", false) ? "true" : "false",
              read_bool("bluetooth", "startup", true) ? "true" : "false");
     xSemaphoreTake(settings_mutex_, portMAX_DELAY);
     settings_json_cache_ = json;

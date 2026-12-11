@@ -6,6 +6,7 @@
 #else
 #include <Arduino_GFX_Library.h>
 #endif
+#include <atomic>
 #include <lvgl.h>
 #include "touch_driver.h"
 #include "../config/constants.h"
@@ -51,6 +52,8 @@ private:
     uint32_t buffer_size;
     bool initialized;
     bool panel_powered_on;
+    std::atomic<bool> rotate_180{false};
+    std::atomic<bool> rotate_redraw_pending{false};
     bool consume_wake_touch_until_release;
     uint32_t wake_touch_guard_started_ms;
 
@@ -68,6 +71,8 @@ public:
     void update();
     void set_brightness(float brightness);
     void set_panel_power(bool powered_on);
+    void set_rotate_180(bool enabled);
+    bool is_rotate_180() const { return rotate_180.load(std::memory_order_acquire); }
     bool is_panel_powered_on() const { return panel_powered_on; }
     bool draw_rgb565_file(const char* path, uint16_t width, uint16_t height);
     

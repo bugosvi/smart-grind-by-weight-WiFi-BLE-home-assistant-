@@ -7,6 +7,7 @@
 #include "../config/logging.h"
 #include <Arduino.h>
 #include <LittleFS.h>
+#include <Preferences.h>
 #include <algorithm>
 #include <esp_heap_caps.h>
 #if HW_DISPLAY_VARIANT_V2
@@ -50,6 +51,16 @@ void DisplayManager::init() {
     panel_powered_on = true;
     consume_wake_touch_until_release = false;
     wake_touch_guard_started_ms = 0;
+    {
+        Preferences display_prefs;
+        if (display_prefs.begin("display", true)) {
+            rotate_180.store(display_prefs.getBool("rotate_180", false), std::memory_order_relaxed);
+            display_prefs.end();
+        } else {
+            rotate_180.store(false, std::memory_order_relaxed);
+        }
+        rotate_redraw_pending.store(false, std::memory_order_relaxed);
+    }
     
 #if HW_DISPLAY_VARIANT_V2
     // V2 uses an SH8601 panel and GPIO 46 for chip select. The native
@@ -229,6 +240,12 @@ void DisplayManager::update() {
 
     const uint32_t started_us = micros();
     touch_driver.update();
+    if (rotate_redraw_pending.exchange(false, std::memory_order_acq_rel) && lvgl_display) {
+        lv_obj_t* active = lv_display_get_screen_active(lvgl_display);
+        if (active) {
+            lv_obj_invalidate(active);
+        }
+    }
     lv_timer_handler();
 
     const uint32_t now_ms = millis();
@@ -341,7 +358,14 @@ bool DisplayManager::draw_rgb565_file(const char* path, uint16_t width, uint16_t
 
         // Screensaver uploads are stored as native little-endian RGB565.
         // Arduino_GFX converts native pixels to the panel byte order here.
-        gfx_device->draw16bitRGBBitmap(x, y + current_y, row_buffer, width, rows);
+        int16_t draw_x = x;
+        int16_t draw_y = static_cast<int16_t>(y + current_y);
+        if (rotate_180.load(std::memory_order_acquire)) {
+            std::reverse(row_buffer, row_buffer + (static_cast<size_t>(width) * rows));
+            draw_x = static_cast<int16_t>(screen_width - width - x);
+            draw_y = static_cast<int16_t>(screen_height - (y + current_y + rows));
+        }
+        gfx_device->draw16bitRGBBitmap(draw_x, draw_y, row_buffer, width, rows);
     }
 
     heap_caps_free(row_buffer);
@@ -407,11 +431,24 @@ void DisplayManager::display_flush_cb(lv_display_t* disp, const lv_area_t* area,
     g_display_manager->metrics_window.flushes++;
     g_display_manager->metrics_window.pixels += lv_area_get_size(area);
 
+    int32_t dst_x1 = area->x1;
+    int32_t dst_x2 = area->x2;
+    int32_t dst_y1 = area->y1;
+    int32_t dst_y2 = area->y2;
+    if (g_display_manager->rotate_180.load(std::memory_order_acquire)) {
+        uint16_t* pixels = reinterpret_cast<uint16_t*>(px_map);
+        std::reverse(pixels, pixels + lv_area_get_size(area));
+        dst_x1 = static_cast<int32_t>(g_display_manager->screen_width - 1) - area->x2;
+        dst_x2 = static_cast<int32_t>(g_display_manager->screen_width - 1) - area->x1;
+        dst_y1 = static_cast<int32_t>(g_display_manager->screen_height - 1) - area->y2;
+        dst_y2 = static_cast<int32_t>(g_display_manager->screen_height - 1) - area->y1;
+    }
+
     g_display_manager->pending_flush_display = disp;
     esp_err_t result = esp_lcd_panel_draw_bitmap(
         g_display_manager->panel_handle,
-        area->x1 + HW_DISPLAY_OFFSET_X_PX, area->y1,
-        area->x2 + HW_DISPLAY_OFFSET_X_PX + 1, area->y2 + 1,
+        dst_x1 + HW_DISPLAY_OFFSET_X_PX, dst_y1,
+        dst_x2 + HW_DISPLAY_OFFSET_X_PX + 1, dst_y2 + 1,
         px_map);
     if (result != ESP_OK) {
         g_display_manager->pending_flush_display = nullptr;
@@ -431,24 +468,39 @@ void DisplayManager::display_flush_cb(lv_display_t* disp, const lv_area_t* area,
     uint32_t staging_rows = g_display_manager->dma_staging_rows ? g_display_manager->dma_staging_rows : h;
     const uint16_t* src_pixels = reinterpret_cast<const uint16_t*>(px_map);
 
+    const bool flipped = g_display_manager->rotate_180.load(std::memory_order_acquire);
+    const int32_t draw_x = flipped
+        ? static_cast<int32_t>(g_display_manager->screen_width - 1) - area->x2
+        : area->x1;
+
     while (remaining_rows > 0) {
         uint32_t rows = std::min<uint32_t>(remaining_rows, staging_rows);
         size_t copy_pixels = static_cast<size_t>(w) * rows;
         const uint16_t* chunk_src = src_pixels + (static_cast<size_t>(src_row_offset) * w);
+        const int32_t draw_y = flipped
+            ? static_cast<int32_t>(g_display_manager->screen_height) - static_cast<int32_t>(current_y + rows)
+            : static_cast<int32_t>(current_y);
 
         if (staging) {
             memcpy(staging, chunk_src, copy_pixels * sizeof(uint16_t));
+            if (flipped) {
+                std::reverse(staging, staging + copy_pixels);
+            }
 
             if (LV_COLOR_16_SWAP) {
-                g_display_manager->gfx_device->draw16bitBeRGBBitmap(area->x1, current_y, staging, w, rows);
+                g_display_manager->gfx_device->draw16bitBeRGBBitmap(draw_x, draw_y, staging, w, rows);
             } else {
-                g_display_manager->gfx_device->draw16bitRGBBitmap(area->x1, current_y, staging, w, rows);
+                g_display_manager->gfx_device->draw16bitRGBBitmap(draw_x, draw_y, staging, w, rows);
             }
         } else {
+            uint16_t* mutable_src = const_cast<uint16_t*>(chunk_src);
+            if (flipped) {
+                std::reverse(mutable_src, mutable_src + copy_pixels);
+            }
             if (LV_COLOR_16_SWAP) {
-                g_display_manager->gfx_device->draw16bitBeRGBBitmap(area->x1, current_y, const_cast<uint16_t*>(chunk_src), w, rows);
+                g_display_manager->gfx_device->draw16bitBeRGBBitmap(draw_x, draw_y, mutable_src, w, rows);
             } else {
-                g_display_manager->gfx_device->draw16bitRGBBitmap(area->x1, current_y, const_cast<uint16_t*>(chunk_src), w, rows);
+                g_display_manager->gfx_device->draw16bitRGBBitmap(draw_x, draw_y, mutable_src, w, rows);
             }
         }
 
@@ -491,11 +543,23 @@ void DisplayManager::touchpad_read_cb(lv_indev_t* indev, lv_indev_data_t* data) 
     
     if (touch.pressed) {
         data->state = LV_INDEV_STATE_PRESSED;
-        data->point.x = touch.x;
-        data->point.y = touch.y;
+        if (g_display_manager->rotate_180.load(std::memory_order_acquire)) {
+            const int32_t max_x = static_cast<int32_t>(g_display_manager->screen_width) - 1;
+            const int32_t max_y = static_cast<int32_t>(g_display_manager->screen_height) - 1;
+            data->point.x = std::clamp<int32_t>(max_x - touch.x, 0, max_x);
+            data->point.y = std::clamp<int32_t>(max_y - touch.y, 0, max_y);
+        } else {
+            data->point.x = touch.x;
+            data->point.y = touch.y;
+        }
     } else {
         data->state = LV_INDEV_STATE_RELEASED;
     }
+}
+
+void DisplayManager::set_rotate_180(bool enabled) {
+    if (rotate_180.exchange(enabled, std::memory_order_acq_rel) == enabled) return;
+    rotate_redraw_pending.store(true, std::memory_order_release);
 }
 
 uint32_t DisplayManager::millis_cb() {
