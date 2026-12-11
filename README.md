@@ -103,6 +103,8 @@ These exact components were purchased and verified on a **Eureka Mignon Speciali
 </tr>
 </table>
 
+> **Soldering note on the Waveshare wiring photo:** On this build, the small PCB `GND` pad lifted during soldering, so the black `GND` leads were soldered directly to the **USB-C connector's metal shell** (which is tied to system `GND`). On a normal build, use the standard `GND` pad — and if you ever lift that pad, the USB-C shell works as a sturdy fallback (keep the solder joint clear of the USB-C opening and nearby components).
+
 ## Interactive browser guides
 
 Open any of these standalone HTML guides directly in a browser:

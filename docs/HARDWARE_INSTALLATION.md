@@ -43,6 +43,8 @@ The following exact parts were purchased and physically verified on a **Eureka M
 </tr>
 </table>
 
+> **Soldering note on the Waveshare wiring photo:** On this build, the small PCB `GND` pad lifted during soldering, so the black `GND` wires were soldered to the **USB-C connector's metal shell** (which is electrically connected to system `GND`). Normally you should solder to the standard `GND` pad — and if you ever accidentally lift that pad, the USB-C shell is a reliable recovery point (just keep solder away from the USB-C opening and nearby SMD parts).
+
 ### Original Reference Parts List
 
 > **Note:** The links below are **for reference only** — sellers and items are **not personally verified** unless explicitly stated.
