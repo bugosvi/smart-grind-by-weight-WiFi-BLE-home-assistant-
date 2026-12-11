@@ -188,22 +188,36 @@ automatically tares the load cell and stops automatically after 30 seconds.
 
 ```mermaid
 flowchart LR
-  start((Start)) --> T[Tare]
-  T --> E[Predictive grind<br/>learn flow and stopping delay]
-  E --> S[Settle]
-  S --> P[Controlled pulse]
-  P -->|within tolerance, overshot,<br/>or pulse limit reached| C[Complete]
-  P -->|more coffee needed| S
+  start((Start)) --> T[Tare &amp; Prime/Purge]
+  T --> E[Predictive grind<br/>measure live flow &amp; coast]
+  E --> S[Settle &amp; evaluate]
+  S -->|under target| P[Controlled pulse<br/>adapt pulse flow]
+  P --> S
+  S -->|within tolerance, overshot,<br/>or pulse limit reached| C[Complete &amp; commit coast<br/>+ optional Top-up Pulse]
 ```
 
-The controller learns flow and motor latency during each grind, predicts when
-to stop before the requested weight, then evaluates the settled dose. Short,
-bounded pulses finish an under-target dose without requiring a pre-trained bean
-or grind-size profile. Coast compensation lets experienced users scale the
-latency estimate while leaving the neutral default unchanged. **Menu → Tune
-Pulses** remains the recommended way to measure minimum pulse latency; the same
-stored value can be adjusted manually under **Grind Settings** when automatic
-tuning is unavailable.
+Smart Grind uses a **physics-based predictive controller** (not a black-box ML model) and lets you choose between **two modes** via a live toggle in **Smart Grind Studio → Settings → Safety & Adaptive Grind**:
+
+1. **New Adaptive Zero-Shot + Cross-Shot Algorithm *(default, `algorithm_enabled = true`)***
+   - Works accurately from **shot #1 with zero pre-training ("Zero-Shot")** by confirming real coffee flow (`≥ 0.20 g` over `500 ms` after motor settle), expanding the flow window progressively (`500 → 1500 ms`), and clamping startup latency (`150–650 ms` + `50 ms` 10 SPS guard) so an empty morning chute cannot skew the stop point.
+   - **Cross-shot coast learning (`NVS`):** after each `PREDICTIVE` phase settles, measures how much coffee actually fell after motor cutoff (`(settled - stop) / flow`) and gently blends it across shots (`EMA 30%`, bounded `100–900 ms`, `+12%` safety margin + `100 ms` 1-sample guard). If predictive coast alone overshoots, **fast-attack** adopts the higher coast immediately.
+   - **Automatic bean/dial-change reset:** if flow rate shifts by **>25%** from the stored reference flow, learned coast is ignored and the controller falls back cleanly to pure Zero-Shot.
+   - **Within-shot pulse learning:** learns real short-pulse delivery efficiency after each pulse (`EMA 50%`, `×1.15` overshoot-safe factor) and aims halfway inside `[target - tol, target]` to eliminate tiny "Zeno crawl" pulses.
+
+2. **Original / Stock Upstream Algorithm *(kill-switch fallback, `algorithm_enabled = false`)***
+   - Preserves the exact **1:1 original `jaapp` / `Clinteastman` algorithm** if you prefer classic behavior or want to A/B test.
+   - Waits a fixed `1500 ms` after flow start, computes stop lead directly from raw `grind_latency_ms × coast_ratio × flow_rate` with no cross-shot memory, uses a fixed 95th-percentile pulse flow rate (`2500 ms` window), and aims at `target - tolerance`.
+
+| Aspect | Original / Stock (`algorithm_enabled = false`) | New Adaptive (`algorithm_enabled = true`, default) |
+| --- | --- | --- |
+| **Flow-start confirmation** | Flow threshold only | Settled motor + `500 ms` window + `≥ 0.20 g` net gain (spike-proof) |
+| **Flow estimation window** | Fixed `1500 ms` wait after flow start | Progressive `500 ms → 1500 ms` (better on short single doses) |
+| **Predictive coast model** | Raw `measured_latency × coast_ratio` (no memory) | Bounded Zero-Shot + cross-shot `EMA 30%` coast (`+12% + 100 ms` guard) |
+| **Bean / grind-dial change** | Re-measured every shot | Auto-resets to Zero-Shot when flow shifts `>25%` |
+| **Overshoot recovery** | No learning | Fast-attack adopts observed predictive coast immediately |
+| **Correction pulses** | Fixed 95th-percentile flow; aims at `target - tol` | Adapts pulse flow within shot (`EMA 50%`); aims mid-band to avoid Zeno crawl |
+
+See **[docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md)** for the full mathematical details, motor-latency tuning (`Menu → Tune Pulses`), and safety watchdogs.
 
 ## Community development status
 
