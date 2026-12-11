@@ -19,18 +19,29 @@ generation or confirmed grinder compatibility.
 
 ### Verified V2 (`Rev1.1`) Builder BOM & Field Notes
 
-The following exact parts were purchased and physically verified on a **Waveshare 1.64" AMOLED `Rev1.1` (SH8601 / V2)** build:
+The following exact parts were purchased and physically verified on a **Eureka Mignon Specialità + Waveshare 1.64" AMOLED `Rev1.1` (SH8601 / V2)** build:
 
-| Component | Verified Link | Practical Builder Notes |
-| --- | --- | --- |
-| **Waveshare ESP32-S3 1.64" AMOLED Touch Display** | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | Ships marked `Rev1.1` on the back PCB — this is **V2 (`SH8601`)** hardware! Flash `--hardware v2` and use V2 wiring (`SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16`). |
-| **T70 1 kg Load Cell** | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm rectangular 4-hole pattern (`: :`); handles both dosing cups and heavy portafilters. |
-| **HX711 ADC Module (Red, Shielded)** | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | Choose the **red shielded** variant to minimize EMI noise from the grinder motor and Wi-Fi radio. |
-| **1000 µF Electrolytic Capacitors (10-pack)** | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a multi-pack (e.g. 10 pcs) and test before powering the ESP32!** On our build, the very first capacitor out of the bag was faulty and dragged the 5 V rail down to **2.6 V**. Replacing it with a fresh capacitor from the pack immediately restored a clean 5 V rail. Always verify polarity and measure 5 V with a multimeter. |
-| **JST-PH 4-Pin Cable (Eureka harness)** | [AliExpress (Female — reference only)](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Plug gender warning:** This specific link is a **female** connector, so we cut the plug off and soldered directly to the harness. If you want a plug-and-play, solder-free connection to the Eureka cable, **order a MALE JST-PH 4-pin connector instead!** |
-| **Silicone / Hookup Wires** | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Used for HX711, power, and motor control routing. Keep the load cell → HX711 run short (~10 cm). |
-| **M3 × 8 mm Screws** | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | Used for mounting the T70 load cell (`Back plate` and `Cup / Portafilter holder`). |
-| **4× M2 × 5 mm (or M2 × 6 mm) Screws *(missing from original BOM!)*** | Standard hardware / AliExpress | **Required to fasten the Waveshare 1.64" AMOLED board to `Waveshare AMOLED 1_64 adapter.stl`!** The original parts list omitted these. The 3D-printed screen adapter has 4.2 mm deep bosses (+ ~1.6 mm PCB thickness), so **M2 × 5 mm** or **M2 × 6 mm** pan/socket-head screws fit cleanly (do **not** exceed 6 mm or the screw tips can press into the front glass/bezel). |
+| Component | Variant / Approx. Price | Verified Link | Practical Builder Notes |
+| --- | --- | --- | --- |
+| **Waveshare / SpotPear ESP32-S3 1.64" AMOLED** | Touch + SD/IMU (~$27.50) | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | Ships marked `Rev1.1` on the back PCB — this is **V2 (`SH8601`)** hardware! Flash `--hardware v2` and use V2 wiring (`SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16`). Includes 4 brass M2 standoffs on the corners. |
+| **T70 1 kg Load Cell** | `Color: T70 1KG` (~$13.85) | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm rectangular 4-hole pattern (`: :`); handles both dosing cups and heavy portafilters. |
+| **HX711 ADC Module (Red, Shielded)** | `Color: red shield 1pcs` (~$1.78) | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | 17.0 × 28.6 mm **red shielded** variant with metal EMI cover to minimize noise from the grinder motor and Wi-Fi radio. |
+| **1000 µF 10 V Rubycon YXF Capacitors** | `10pcs` lot, 10×16 mm (~$2.24) | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a multi-pack (e.g. 10 pcs) and test before powering the ESP32!** On our build, the very first capacitor out of the bag was faulty and dragged the 5 V rail down to **2.6 V**. Replacing it with a fresh capacitor from the pack immediately restored a clean 5 V rail. Always verify polarity and measure 5 V with a multimeter. |
+| **JST-PH 4-Pin Cable (Eureka harness)** | *(Female — reference only)* | [AliExpress](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Plug gender warning:** This specific link is a **female** connector, so we cut the plug off and wired directly (with Wago lever connectors). If you want a plug-and-play, solder-free connection to the Eureka cable, **order a MALE JST-PH 4-pin connector instead!** |
+| **Silicone / Hookup Wires** | Multi-color wire set | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Used for HX711, power, and motor control routing. Keep the load cell → HX711 run short (~10 cm). |
+| **M3 × 8 mm Screws** | 8 mm length | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | Used for mounting the T70 load cell (`Back plate` and `Cup / Portafilter holder`). |
+| **4× M2 × 5 mm (or M2 × 6 mm) Screws *(missing from original BOM!)*** | Pan / socket head | Standard hardware / AliExpress | **Required to fasten the Waveshare 1.64" AMOLED board to `Waveshare AMOLED 1_64 adapter.stl`!** The original parts list omitted these. The 3D-printed screen adapter has 4.2 mm deep bosses (+ ~1.6 mm PCB thickness), so **M2 × 5 mm** or **M2 × 6 mm** pan/socket-head screws fit cleanly into the board's brass M2 standoffs (do **not** exceed 6 mm or the screw tips can press into the front glass/bezel). |
+
+#### Real V2 (`Rev1.1`) Build Reference Photos
+
+<table>
+<tr>
+<td width="25%" align="center"><strong>Assembled Eureka Mignon</strong><br><a href="../media/build_v2_eureka_assembled.jpg"><img src="../media/build_v2_eureka_assembled.jpg" alt="Assembled chrome Eureka Mignon Specialita with Waveshare 1.64 AMOLED and 3D printed mounts" width="100%"></a></td>
+<td width="25%" align="center"><strong>Waveshare V2 Wiring</strong><br><a href="../media/build_v2_waveshare_wiring.jpg"><img src="../media/build_v2_waveshare_wiring.jpg" alt="Waveshare 1.64 AMOLED V2 back PCB soldered with GPIO 1, 3, 16 wiring" width="100%"></a></td>
+<td width="25%" align="center"><strong>Red Shielded HX711</strong><br><a href="../media/build_v2_hx711_shielded.jpg"><img src="../media/build_v2_hx711_shielded.jpg" alt="Red metal-shielded HX711 amplifier soldered with heat-shrink leads" width="100%"></a></td>
+<td width="25%" align="center"><strong>Harness &amp; 1000 µF Cap</strong><br><a href="../media/build_v2_eureka_harness_cap.jpg"><img src="../media/build_v2_eureka_harness_cap.jpg" alt="Eureka internal harness connected with Wago levers and 1000uF 10V Rubycon capacitor" width="100%"></a></td>
+</tr>
+</table>
 
 ### Original Reference Parts List
 

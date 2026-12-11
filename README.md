@@ -79,18 +79,29 @@ safety.
 
 ## Verified V2 (`Rev1.1`) Parts List (BOM)
 
-These exact components were purchased and verified on a **Waveshare 1.64" AMOLED `Rev1.1` (V2 / `SH8601`)** build (see [HARDWARE_INSTALLATION.md](docs/HARDWARE_INSTALLATION.md#parts-list) for full wiring diagrams and alternative links):
+These exact components were purchased and verified on a **Eureka Mignon Specialità + Waveshare 1.64" AMOLED `Rev1.1` (V2 / `SH8601`)** build (see [HARDWARE_INSTALLATION.md](docs/HARDWARE_INSTALLATION.md#parts-list) for full wiring diagrams and alternative links):
 
-| Component | Link | Notes & Real-World Warnings |
-| --- | --- | --- |
-| **Waveshare ESP32-S3 1.64" AMOLED** | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | Arrives printed `Rev1.1` on the back PCB — this is **V2 (`SH8601`)**! Flash `--hardware v2` and wire `HX711 SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16` (**never GPIO 18**). |
-| **T70 1 kg Load Cell** | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm (`: :` hole pattern); supports both dosing cups and portafilters. |
-| **HX711 ADC Module (Red, Shielded)** | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | Red shielded board for lower EMI noise. Solder load-cell shield wire to `GND`. |
-| **1000 µF Capacitors (10-pack)** | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a 10-pack and test first:** our first capacitor was defective and pulled the 5 V rail down to **2.6 V**; replacing it from the pack fixed it immediately. |
-| **JST-PH 4-Pin Cable** | [AliExpress (Female)](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Gender note:** this link is **female** (we cut and soldered it directly). For plug-and-play without soldering, order a **MALE JST-PH 4-pin** plug instead! |
-| **Hookup Wires** | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Keep load cell → HX711 leads short (~10 cm). |
-| **M3 × 8 mm Screws** | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | For mounting the T70 load cell and cup/portafilter holder. |
-| **4× M2 × 5 mm / 6 mm Screws** | Standard hardware | **⚠️ Missing from original BOM!** Needed to mount the Waveshare board onto `Waveshare AMOLED 1_64 adapter.stl` (4.2 mm boss + ~1.6 mm PCB — do not exceed 6 mm). |
+| Component | Variant / Approx. Price | Link | Notes & Real-World Warnings |
+| --- | --- | --- | --- |
+| **Waveshare / SpotPear ESP32-S3 1.64" AMOLED** | Touch + SD/IMU (~$27.50) | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | Arrives printed `Rev1.1` on the back PCB — this is **V2 (`SH8601`)**! Flash `--hardware v2` and wire `HX711 SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16` (**never GPIO 18**). Includes 4 brass M2 standoffs on the corners. |
+| **T70 1 kg Load Cell** | `Color: T70 1KG` (~$13.85) | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm (`: :` hole pattern); supports both dosing cups and portafilters. |
+| **HX711 ADC Module (Red, Shielded)** | `Color: red shield 1pcs` (~$1.78) | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | 17.0 × 28.6 mm red board with metal EMI shield for lower noise. Connect load-cell shield wire to `GND`. |
+| **1000 µF 10 V Rubycon YXF Capacitors** | `10pcs` lot, 10×16 mm (~$2.24) | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a 10-pack and test first:** our first capacitor was defective and pulled the 5 V rail down to **2.6 V**; replacing it from the pack fixed it immediately. |
+| **JST-PH 4-Pin Cable** | *(Female — reference)* | [AliExpress](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Gender note:** this link is **female** (we cut and soldered it directly with Wago connectors). For plug-and-play without soldering, order a **MALE JST-PH 4-pin** plug instead! |
+| **Hookup Wires** | Multi-color wire set | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Keep load cell → HX711 leads short (~10 cm). |
+| **M3 × 8 mm Screws** | 8 mm length | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | For mounting the T70 load cell and cup/portafilter holder. |
+| **4× M2 × 5 mm / 6 mm Screws** | Pan / socket head | Standard hardware | **⚠️ Missing from original BOM!** Needed to fasten the Waveshare board's 4 brass standoffs onto `Waveshare AMOLED 1_64 adapter.stl` (4.2 mm boss + ~1.6 mm PCB — do not exceed 6 mm). |
+
+### Real V2 (`Rev1.1`) Build Photos
+
+<table>
+<tr>
+<td width="25%" align="center"><strong>Assembled Eureka Mignon</strong><br><a href="media/build_v2_eureka_assembled.jpg"><img src="media/build_v2_eureka_assembled.jpg" alt="Assembled chrome Eureka Mignon Specialita with Waveshare 1.64 AMOLED and 3D printed mounts" width="100%"></a></td>
+<td width="25%" align="center"><strong>Waveshare V2 Wiring</strong><br><a href="media/build_v2_waveshare_wiring.jpg"><img src="media/build_v2_waveshare_wiring.jpg" alt="Waveshare 1.64 AMOLED V2 back PCB soldered with GPIO 1, 3, 16 wiring" width="100%"></a></td>
+<td width="25%" align="center"><strong>Red Shielded HX711</strong><br><a href="media/build_v2_hx711_shielded.jpg"><img src="media/build_v2_hx711_shielded.jpg" alt="Red metal-shielded HX711 amplifier soldered with heat-shrink leads" width="100%"></a></td>
+<td width="25%" align="center"><strong>Harness &amp; 1000 µF Cap</strong><br><a href="media/build_v2_eureka_harness_cap.jpg"><img src="media/build_v2_eureka_harness_cap.jpg" alt="Eureka internal harness connected with Wago levers and 1000uF 10V Rubycon capacitor" width="100%"></a></td>
+</tr>
+</table>
 
 ## Interactive browser guides
 
