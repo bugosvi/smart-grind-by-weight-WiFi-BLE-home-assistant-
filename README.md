@@ -223,6 +223,10 @@ status, reviewed upstream work and contribution plan. The independently
 implemented [Wi-Fi, Web and Home Assistant architecture](docs/WIFI_ARCHITECTURE.md)
 uses lessons from mature ESP32 appliance projects without copying their source.
 
+## TODO / Next Improvements
+
+- [ ] **Widen the 58 mm dosing cup holder platform (`3d_files/58mm Cup holder.stl`):** The stock `58mm Cup holder.stl` measures only **49.0 mm** outer diameter (designed for narrow tapered dosing cups) and does not fit wider-base 58 mm dosing cups. Edit the model (or `3d_files/smart-grind-by-weight. Eureka Mignon.f3z`) to widen the cup resting platform and update the matching screw-hole cover if needed.
+
 ## Development and contributing
 
 See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for the PlatformIO targets, simulator,

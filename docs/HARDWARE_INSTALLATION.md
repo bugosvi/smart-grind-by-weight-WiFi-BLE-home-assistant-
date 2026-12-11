@@ -89,7 +89,7 @@ All parts designed to print **without supports**. Keep the orientation of the ST
 - **[Cover plate](../3d_files/Cover.stl)** - Clean finishing cover
 - **Cup holder** - Connects to load cell for dosing cup
   - **[54mm cup holder](../3d_files/54mm%20Cup%20holder.stl)** - For 54mm dosing cups
-  - **[58mm cup holder](../3d_files/58mm%20Cup%20holder.stl)** - For 58mm dosing cups
+  - **[58mm cup holder](../3d_files/58mm%20Cup%20holder.stl)** - For tapered 58mm dosing cups *(⚠️ **TODO:** current platform outer diameter is only **49 mm**, which is too narrow for wider-base 58 mm cups — edit/widen the platform in `smart-grind-by-weight. Eureka Mignon.f3z` or the STL)*
 - **Screw hole covers** - Hides screws and protects against coffee grounds
   - **[54mm hole cover](../3d_files/54mm%20Cup%20holder%20hole%20cover.stl)**
   - **[58mm hole cover](../3d_files/58mm%20Cup%20holder%20hole%20cover.stl)**
