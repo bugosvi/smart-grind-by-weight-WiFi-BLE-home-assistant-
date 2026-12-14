@@ -6,6 +6,18 @@ line. Earlier release history remains available in the original project's
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-14
+
+### Smart Grind Studio, Morning Notes & Portafilter UI
+
+- Added the Italian **Portafilter** AMOLED grinding layout with animated espresso mound fill, live dual-curve mini-chart, centered weight readout, and target deviation indicator.
+- Added **Morning Notes** (immediate `Show now`, scheduled date, or daily morning schedule) with browser timezone/DST sync, `/api/v1/note/prepare` BLE heap pre-freeing, and pixel-shift AMOLED burn-in protection.
+- Upgraded **Smart Grind Studio** with gzip + SHA-256 ETag/304 caching, tab-aware status polling, FreeRTOS-queued WebSocket ACKs, coffee period analytics, CSV export, and guarded Restart controls (`Menu → Restart` and `POST /api/v1/reboot`).
+- Added persistent live **180° display and touch rotation** (`rotate_180`) for upside-down AMOLED mounts on both V1 and V2 boards.
+- Added **Manual Mode Start/Stop vs Hold-to-Grind** toggle on both touchscreen and Web Studio.
+- Added **Zero-Shot + Cross-Shot Adaptive Coast Learning** (`algorithm_enabled`, default on, with runtime kill-switch back to stock upstream behavior), plus Cup Interlock and No-Flow Watchdog remote safety guards.
+- Defaulted Bluetooth startup to off (preserving Wi-Fi responsiveness and internal RAM; still toggleable on demand) and atomically reset the asymmetric display filter on Tare.
+
 ### Wi-Fi setup
 
 - The setup page shows the padlock for secured networks instead of garbled

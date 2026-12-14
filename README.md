@@ -14,6 +14,7 @@ Smart Grind measures live coffee flow and post-stop coast delay, stops the motor
 > grinder controls and firmware-update reporting with the companion
 > **[Smart Grind by Weight Home Assistant integration →](https://github.com/Clinteastman/smart-grind-home-assistant)**
 
+**[Flash firmware (Web Flasher)](https://bugosvi.github.io/smart-grind-by-weight-WiFi-BLE-home-assistant-/)** ·
 **[Verified Parts List (BOM)](#verified-v2-rev11-parts-list-bom)** ·
 **[3D Disassembly & Assembly Guide](#interactive-browser-guides)** ·
 **[Build & installation guide](docs/HARDWARE_INSTALLATION.md)** ·
@@ -180,7 +181,7 @@ for longer-term archives and recovery workflows.
    connector/component checks in
    [Display stays black after flashing](docs/TROUBLESHOOTING.md#display-stays-black-after-flashing-waveshare-164-v2).
 4. **Flash the matching image.** Open the
-   [Community Web Flasher](https://clinteastman.github.io/smart-grind-by-weight/)
+   [Web Flasher](https://bugosvi.github.io/smart-grind-by-weight-WiFi-BLE-home-assistant-/)
    in Chrome or Edge on desktop/Android and explicitly select V1 or V2. USB
    recovery instructions and command-line alternatives are in the
    [development guide](docs/DEVELOPMENT.md).
@@ -202,13 +203,19 @@ automatically tares the load cell and stops automatically after 30 seconds.
 ## How grinding works
 
 ```mermaid
-flowchart LR
-  start((Start)) --> T[Tare &amp; Prime/Purge]
-  T --> E[Predictive grind<br/>measure live flow &amp; coast]
-  E --> S[Settle &amp; evaluate]
-  S -->|under target| P[Controlled pulse<br/>adapt pulse flow]
-  P --> S
-  S -->|within tolerance, overshot,<br/>or pulse limit reached| C[Complete &amp; commit coast<br/>+ optional Top-up Pulse]
+flowchart TD
+  Start(("Start Grind")) --> Tare["1. Tare + Prime / Purge"]
+  Tare --> Flow["2. Confirm Real Flow<br/>Motor settled · 500 ms · >= 0.20 g<br/>Progressive window 500 -> 1500 ms"]
+  Flow --> Drift{"Flow shifted > 25%<br/>or no NVS history?"}
+  Drift -->|"Yes (New beans / dial)"| ZeroShot["3a. Pure Zero-Shot Stop<br/>Bounded latency 150-650 ms + 50 ms guard"]
+  Drift -->|"No (Repeat shot)"| Learned["3b. Learned Cross-Shot Coast<br/>NVS EMA 30% + 12% margin + 100 ms guard"]
+  ZeroShot --> Settle["4. Cut Motor Early & Settle<br/>Measure true post-stop coast"]
+  Learned --> Settle
+  Settle --> Eval{"Within target +/- tol?"}
+  Eval -->|"Under target"| Pulse["5. Adaptive Correction Pulse<br/>Aim target - 0.5*tol · Learn pulse flow (EMA 50%)"]
+  Pulse --> Settle
+  Eval -->|"On target / Overshot / Limit"| Commit["6. Complete + Optional '+' Top-up Pulse<br/>Save coast EMA 30% to NVS<br/>(Fast-attack immediately if predictive overshot)"]
+  Commit -.->|"Next shot (NVS)"| Drift
 ```
 
 Smart Grind uses a **physics-based predictive controller** (not a black-box ML model) and lets you choose between **two modes** via a live toggle in **Smart Grind Studio → Settings → Safety & Adaptive Grind**:

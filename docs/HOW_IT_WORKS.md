@@ -70,6 +70,22 @@ Implemented in [`src/controllers/adaptive_grind_math.h`](../src/controllers/adap
   - Aims halfway inside `[target - tolerance, target]` (`target - 0.5 × tolerance`) to eliminate "Zeno crawl" tiny repeated pulses while preserving headroom against clumps.
   - Caps post-predictive settling wait at `650 ms` and post-pulse settling wait at `300 ms` (plus motor settling time) for faster shots.
 
+```mermaid
+flowchart TD
+  Start(("Start Grind")) --> Tare["1. Tare + Prime / Purge"]
+  Tare --> Flow["2. Confirm Real Flow<br/>Motor settled · 500 ms · >= 0.20 g<br/>Progressive window 500 -> 1500 ms"]
+  Flow --> Drift{"Flow shifted > 25%<br/>or no NVS history?"}
+  Drift -->|"Yes (New beans / dial)"| ZeroShot["3a. Pure Zero-Shot Stop<br/>Bounded latency 150-650 ms + 50 ms guard"]
+  Drift -->|"No (Repeat shot)"| Learned["3b. Learned Cross-Shot Coast<br/>NVS EMA 30% + 12% margin + 100 ms guard"]
+  ZeroShot --> Settle["4. Cut Motor Early & Settle<br/>Measure true post-stop coast"]
+  Learned --> Settle
+  Settle --> Eval{"Within target +/- tol?"}
+  Eval -->|"Under target"| Pulse["5. Adaptive Correction Pulse<br/>Aim target - 0.5*tol · Learn pulse flow (EMA 50%)"]
+  Pulse --> Settle
+  Eval -->|"On target / Overshot / Limit"| Commit["6. Complete + Optional '+' Top-up Pulse<br/>Save coast EMA 30% to NVS<br/>(Fast-attack immediately if predictive overshot)"]
+  Commit -.->|"Next shot (NVS)"| Drift
+```
+
 ### Side-by-Side Summary
 
 | Feature | Stock Upstream (`algorithm_enabled = false`) | Adaptive (`algorithm_enabled = true`, default) |
