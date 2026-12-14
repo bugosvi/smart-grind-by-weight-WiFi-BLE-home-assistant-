@@ -15,9 +15,9 @@ Smart Grind measures live coffee flow and post-stop coast delay, stops the motor
 > **[Smart Grind by Weight Home Assistant integration →](https://github.com/Clinteastman/smart-grind-home-assistant)**
 
 **[Verified Parts List (BOM)](#verified-v2-rev11-parts-list-bom)** ·
+**[3D Disassembly & Assembly Guide](#interactive-browser-guides)** ·
 **[Build & installation guide](docs/HARDWARE_INSTALLATION.md)** ·
 **[Bench testing checklist](docs/BENCH_TESTING.md)** ·
-**[Interactive guides](#interactive-browser-guides)** ·
 **[Troubleshooting](docs/TROUBLESHOOTING.md)**
 
 <table>
@@ -120,11 +120,14 @@ These exact components were purchased and verified on a **Eureka Mignon Speciali
 
 ## Interactive browser guides
 
-Open any of these standalone HTML guides directly in a browser:
+Launch these standalone interactive HTML guides directly in your browser (or open the local `.html` files after cloning):
 
-- [`docs/amoled-interactive-guide.html`](docs/amoled-interactive-guide.html) — Interactive AMOLED touchscreen simulator (Portafilter layout, Manual Hold vs Start/Stop, screens, and guided walkthrough)
-- [`docs/smart-grind-studio-preview.html`](docs/smart-grind-studio-preview.html) — Interactive Smart Grind Studio preview with Desktop / Tablet / Mobile responsive switcher and Coffee Stats analytics
-- [`docs/assembly-guide-3D.html`](docs/assembly-guide-3D.html) — Interactive 3D step-by-step mechanical assembly guide for the Eureka Mignon Specialità
+| Guide | Live Browser Preview | Source File | What It Covers |
+| --- | --- | --- | --- |
+| **3D Grinder Disassembly & Assembly Guide** | [▶ Open live 3D guide](https://htmlpreview.github.io/?https://github.com/bugosvi/smart-grind-by-weight-WiFi-BLE-home-assistant-/blob/main/docs/assembly-guide-3D.html) | [`docs/assembly-guide-3D.html`](docs/assembly-guide-3D.html) | Interactive Three.js 3D step-by-step disassembly, wiring & mechanical reassembly guide for the **Eureka Mignon Specialità** |
+| **AMOLED Touchscreen Simulator** | [▶ Open live simulator](https://htmlpreview.github.io/?https://github.com/bugosvi/smart-grind-by-weight-WiFi-BLE-home-assistant-/blob/main/docs/amoled-interactive-guide.html) | [`docs/amoled-interactive-guide.html`](docs/amoled-interactive-guide.html) | Interactive AMOLED touchscreen walkthrough (Portafilter layout, Manual Hold vs Start/Stop, menus) |
+| **Smart Grind Studio Preview** | [▶ Open live preview](https://htmlpreview.github.io/?https://github.com/bugosvi/smart-grind-by-weight-WiFi-BLE-home-assistant-/blob/main/docs/smart-grind-studio-preview.html) | [`docs/smart-grind-studio-preview.html`](docs/smart-grind-studio-preview.html) | Responsive Desktop / Tablet / Mobile Web Studio preview with Coffee Stats analytics |
+| **Portafilter AMOLED Preview** | [▶ Open live preview](https://htmlpreview.github.io/?https://github.com/bugosvi/smart-grind-by-weight-WiFi-BLE-home-assistant-/blob/main/docs/portafilter-amoled-preview.html) | [`docs/portafilter-amoled-preview.html`](docs/portafilter-amoled-preview.html) | Standalone live animation preview of the Portafilter grinding screen |
 
 ## Web interface
 

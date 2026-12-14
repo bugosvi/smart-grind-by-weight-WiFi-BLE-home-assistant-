@@ -12,6 +12,7 @@ generation or confirmed grinder compatibility.
 > motor-control lead is connected.
 
 **On this page:** [Parts](#parts-list) · [3D-printed parts](#3d-printed-parts) ·
+[3D disassembly & assembly guide](#interactive-3d-disassembly--assembly-guide) ·
 [Assembly video](#assembly-video) · [Wiring](#installation-and-wiring) ·
 [Installation steps](#installation-steps)
 
@@ -115,6 +116,15 @@ Looking for grinder-specific mounts or portafilter holders? See **[Community 3D 
 
 Use these to adjust mounts for your specific grinder. Cup holders available for 54mm and 58mm dosing cups.
 Compatible dosing cup: [AliExpress 54mm Cup](https://nl.aliexpress.com/item/1005006526852408.html)
+
+---
+
+## Interactive 3D Disassembly & Assembly Guide
+
+Explore every disassembly, wiring, and reassembly step of the **Eureka Mignon Specialità** in an interactive Three.js 3D viewer:
+
+- **[▶ Open Interactive 3D Disassembly & Assembly Guide (live in browser)](https://htmlpreview.github.io/?https://github.com/bugosvi/smart-grind-by-weight-WiFi-BLE-home-assistant-/blob/main/docs/assembly-guide-3D.html)**
+- Local standalone HTML file: [`docs/assembly-guide-3D.html`](assembly-guide-3D.html)
 
 ---
 
