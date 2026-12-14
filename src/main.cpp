@@ -120,14 +120,15 @@ void setup() {
     // Set up the reference so HardwareManager can query GrindController state
     hardware_manager.set_grind_controller(&grind_controller);
 
+    // Migrate Bluetooth preferences before network/web services cache settings.
+    bluetooth_manager.init(hardware_manager.get_preferences());
+
     // Wi-Fi and HTTP services start asynchronously so they never block the
     // real-time scale, motor, touch, or rendering tasks.
     network_manager.init(hardware_manager.get_preferences());
     gaggimate_status_client.init();
     device_web_server.init(&hardware_manager, &grind_controller, &bluetooth_manager, &profile_controller);
     provisioning_service.init(hardware_manager.get_preferences(), &device_web_server.server());
-    
-    bluetooth_manager.init(hardware_manager.get_preferences());
     
     // Check for OTA failure to determine initial state
     String failed_ota_build = bluetooth_manager.check_ota_failure_after_boot();
@@ -165,8 +166,7 @@ void setup() {
         }
     });
     
-    // Enable BLE by default during bootup with 2-minute timeout
-    // (Previously disabled by default for security, now enabled for user convenience)
+    // Enable BLE at boot only if explicitly turned on by the user in settings.
     bluetooth_manager.enable_during_bootup();
     
     // Initialize individual task modules BEFORE TaskManager creates FreeRTOS tasks

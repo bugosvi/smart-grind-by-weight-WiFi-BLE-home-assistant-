@@ -511,7 +511,7 @@ textarea{resize:vertical;min-height:92px;line-height:1.45}
         <div class="cardhead"><h2>Sessions</h2><span id="filteredBadge" class="sub"></span></div>
         <div id="historyList" class="history-list"><div class="empty">Loading history…</div></div>
       </div>
-      <div id="historyDetail" class="card"><div class="empty">Select a grind to inspect its trace and metrics.</div></div>
+      <div id="historyDetail" class="card"><div class="empty">Select a saved session on the left to inspect its weight and flow curve.</div></div>
     </div>
   </section>
 
@@ -761,7 +761,7 @@ const state={
   adaptiveEnabled:true,
   theme:localStorage.getItem('smartgrind-theme')||'auto'
 };
-let ws,retry=500,toastTimer,lastPhase='IDLE',resultSyncToken=0,displayFlow=0,commandPending=false;
+let ws,retry=500,reconnectTimer=0,toastTimer,lastPhase='IDLE',resultSyncToken=0,displayFlow=0,commandPending=false,commandTimer=0,nextCommandRid=1,activeCommandRid=0,profileSelectPending=false;
 
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function trimUtf8(str,maxBytes){
@@ -799,20 +799,46 @@ function showPage(page){
   history.replaceState(null,'','#'+page);
   if(page==='dashboard')drawLive();
   if(page==='notes'){renderNoteCanvas();loadNote();}
-  if(page==='history'){if(!state.history.length)loadHistory();else drawUsageChart(filteredHistory());}
-  if(page==='settings'){if(!state.settings)loadSettings();loadSafety();}
+  if(page==='history'){if(!historyLoaded)loadHistory();else drawUsageChart(filteredHistory());}
+  if(page==='settings'){if(!state.settings)loadSettings();loadSafety();refreshStatus();}
+  else{scheduleStatusRefresh();}
 }
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPage(b.dataset.page));
 $('openNotesBtn').onclick=()=>showPage('notes');
 const initialHash=location.hash.slice(1);
-if(['dashboard','notes','history','settings'].includes(initialHash))showPage(initialHash);
+if(['dashboard','notes','history','settings'].includes(initialHash)){
+  state.page=initialHash;
+  document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===initialHash));
+  document.querySelectorAll('.nav button').forEach(b=>b.classList.toggle('active',b.dataset.page===initialHash));
+}
 
-async function api(url,options){
-  const r=await fetch(url,{cache:'no-store',...options});
-  const type=r.headers.get('content-type')||'';
-  const body=type.includes('json')?await r.json():await r.text();
-  if(!r.ok)throw new Error(body?.error||body||`Request failed (${r.status})`);
-  return body;
+async function fetchWithTimeout(url,options={},timeoutMs=10000){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{return await fetch(url,{cache:'no-store',...options,signal:controller.signal});}
+  finally{clearTimeout(timer);}
+}
+async function api(url,options={}){
+  const hasSignal=!!options?.signal;
+  const controller=hasSignal?null:new AbortController();
+  const timeoutMs=(typeof FormData!=='undefined'&&options?.body instanceof FormData)?45000:10000;
+  const timer=hasSignal?0:setTimeout(()=>controller.abort(),timeoutMs);
+  try{
+    const r=await fetch(url,{cache:'no-store',...options,...(hasSignal?{}:{signal:controller.signal})});
+    const text=await r.text(),type=r.headers.get('content-type')||'';
+    let body=text;
+    if(type.includes('json')){
+      try{body=text?JSON.parse(text):{};}
+      catch{if(r.ok)throw new Error('Received an invalid response from the grinder.');}
+    }
+    if(!r.ok){
+      const msg=(body&&typeof body==='object')?(body.error||body.message||''):String(body||'');
+      throw new Error(msg||`Request failed (${r.status})`);
+    }
+    return body;
+  }catch(e){
+    if(!hasSignal&&e.name==='AbortError')throw new Error('Grinder took too long to respond. Please try again.');
+    throw e;
+  }finally{if(timer)clearTimeout(timer);}
 }
 
 /* --- Charts & Live Telemetry --- */
@@ -901,6 +927,25 @@ function grindErrorText(code){
   }
   return code?`The grind stopped: ${code}`:'The grind stopped before finishing.';
 }
+let lastSampling=false,unloading=false;
+function syncCommandButtons(){
+  const live=ws?.readyState===1,terminal=['COMPLETED','TIMEOUT'].includes(lastPhase),idle=lastPhase==='IDLE',sampling=lastSampling&&!terminal;
+  const busy=commandPending||profileSelectPending;
+  const control=$('grindButton');
+  control.disabled=!live||busy||terminal||(!idle&&!sampling);
+  $('tareButton').disabled=!live||busy||!idle;
+  $('dismissButton').disabled=!live||busy||!terminal;
+  $('modeWeightBtn').disabled=!live||!idle||busy;
+  $('modeTimeBtn').disabled=!live||!idle||busy;
+  document.querySelectorAll('.dose').forEach(b=>{b.disabled=!idle||busy||!state.dashboardProfiles;});
+}
+function clearCommandPending(message=''){
+  if(commandTimer){clearTimeout(commandTimer);commandTimer=0;}
+  const wasPending=commandPending;
+  commandPending=false;activeCommandRid=0;
+  if(wasPending&&message){$('commandMessage').textContent=message;toast(message,true);}
+  syncCommandButtons();
+}
 function render(s){
   const g=s.grind,terminal=['COMPLETED','TIMEOUT'].includes(g.phase),wasTerminal=['COMPLETED','TIMEOUT'].includes(lastPhase);
   const sampling=g.active&&!terminal,idle=g.phase==='IDLE',flow=stableFlow(s.scale.flow,sampling),control=$('grindButton');
@@ -920,20 +965,12 @@ function render(s){
   }
   $('modeWeightBtn').classList.toggle('active',g.mode!=='time');
   $('modeTimeBtn').classList.toggle('active',g.mode==='time');
-  $('modeWeightBtn').disabled=!idle||commandPending;
-  $('modeTimeBtn').disabled=!idle||commandPending;
-  document.querySelectorAll('.dose').forEach(b=>{
-    b.classList.toggle('active',+b.dataset.profile===g.profile);
-    b.disabled=!idle||!state.dashboardProfiles;
-  });
+  document.querySelectorAll('.dose').forEach(b=>{b.classList.toggle('active',+b.dataset.profile===g.profile);});
   if(state.settings){state.settings.current_profile=g.profile;$('currentProfile').value=g.profile;}
   control.textContent=sampling?'\u25A0':'\u25B6';
   control.classList.toggle('stop',sampling);
   control.setAttribute('aria-label',sampling?'Stop grind':'Start grind');
   control.title=sampling?'Stop grind':'Start grind';
-  control.disabled=commandPending||terminal||(!idle&&!sampling);
-  $('tareButton').disabled=commandPending||!idle;
-  $('dismissButton').disabled=commandPending||!terminal;
   /* The dashed target belongs to the grind on the chart, so it is not changed while idle. */
   if(!idle)liveTarget=g.mode==='weight'&&g.target_weight>0?g.target_weight:null;
   if(sampling){
@@ -950,23 +987,26 @@ function render(s){
     }
   }
   if(idle&&lastPhase!=='IDLE')$('commandMessage').textContent='';
-  lastPhase=g.phase;
+  lastPhase=g.phase;lastSampling=!!g.active;
+  syncCommandButtons();
   if(state.page==='dashboard')drawLive();
 }
 async function syncCompletedTrace(){
   const token=++resultSyncToken;
   for(let attempt=0;attempt<12;attempt++){
     await new Promise(r=>setTimeout(r,250));
+    if(token!==resultSyncToken)return;
     try{
       const h=await api('/api/v1/history'),latest=h.sessions?.[0];
+      if(token!==resultSyncToken)return;
       if(!latest)continue;
-      const response=await fetch(`/api/v1/history/session?id=${latest.id}`,{cache:'no-store'});
+      const response=await fetchWithTimeout(`/api/v1/history/session?id=${latest.id}`,{},8000);
       if(!response.ok)continue;
       const d=parseSession(await response.arrayBuffer());
       if(token!==resultSyncToken)return;
       liveSamples.splice(0,liveSamples.length,...d.rows.map(r=>r.weight));
       liveFlows.splice(0,liveFlows.length,...d.rows.map(r=>r.flow));
-      state.history=[];
+      state.history=[];historyLoaded=false;
       if(state.page==='dashboard')drawLive();
       if(state.page==='history')loadHistory();
       return;
@@ -974,30 +1014,41 @@ async function syncCompletedTrace(){
   }
 }
 function connect(){
-  ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);
-  ws.onopen=()=>{$('connection').className='pill live';$('connection').lastElementChild.textContent='Live';retry=500;};
-  ws.onmessage=e=>{
+  if(unloading)return;
+  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=0;}
+  try{ws?.close(1000);}catch{}
+  const socket=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws`);
+  ws=socket;
+  socket.onopen=()=>{if(ws!==socket)return;$('connection').className='pill live';$('connection').lastElementChild.textContent='Live';retry=500;syncCommandButtons();};
+  socket.onmessage=e=>{
+    if(ws!==socket)return;
     const m=JSON.parse(e.data);
     if(m.type==='state')render(m);
     if(m.type==='ack'){
-      commandPending=false;
+      if(m.rid!=null&&m.rid!==activeCommandRid)return;
+      clearCommandPending();
       const text=ackText(m.reason);
       $('commandMessage').textContent=text;
       toast(text,!m.accepted);
-      if(m.action==='set_mode'&&m.accepted)loadDashboardProfiles();
+      if(m.action==='set_mode'&&m.accepted)loadDashboardProfiles(true);
     }
   };
-  ws.onclose=()=>{
-    commandPending=false;
+  socket.onclose=()=>{
+    if(ws!==socket)return;
+    clearCommandPending(unloading?'':'Connection lost while waiting for grinder.');
+    if(unloading)return;
     $('connection').className='pill';$('connection').lastElementChild.textContent='Reconnecting…';
-    setTimeout(connect,retry);retry=Math.min(retry*2,10000);
+    reconnectTimer=setTimeout(connect,retry);retry=Math.min(retry*2,10000);
   };
 }
 connect();
 function command(action,extra={}){
-  if(commandPending||ws?.readyState!==1)return;
-  commandPending=true;$('grindButton').disabled=true;$('dismissButton').disabled=true;$('tareButton').disabled=true;
-  ws.send(JSON.stringify({type:'command',action,...extra}));
+  if(commandPending||profileSelectPending||ws?.readyState!==1)return;
+  const rid=nextCommandRid++;
+  activeCommandRid=rid;commandPending=true;syncCommandButtons();
+  commandTimer=setTimeout(()=>clearCommandPending('Grinder did not confirm command in time.'),3000);
+  try{ws.send(JSON.stringify({type:'command',rid,action,...extra}));}
+  catch{clearCommandPending('Could not send command to grinder.');}
 }
 $('grindButton').onclick=()=>command(lastPhase==='IDLE'?'start':'stop');
 $('tareButton').onclick=()=>command('tare');
@@ -1011,22 +1062,32 @@ function renderDosePicker(settings){
   document.querySelectorAll('.dose').forEach(b=>{
     const p=settings.profiles[+b.dataset.profile];
     b.querySelector('strong').textContent=settings.grind_mode==='time'?`${p.time.toFixed(1)} s`:`${p.weight.toFixed(1)} g`;
-    b.disabled=lastPhase!=='IDLE';
   });
+  syncCommandButtons();
 }
 async function selectProfile(profile){
+  if(profileSelectPending||commandPending||lastPhase!=='IDLE')return;
+  profileSelectPending=true;
   const p=state.dashboardProfiles?.[profile];
-  document.querySelectorAll('.dose').forEach(b=>{b.classList.toggle('active',+b.dataset.profile===profile);b.disabled=true;});
+  document.querySelectorAll('.dose').forEach(b=>b.classList.toggle('active',+b.dataset.profile===profile));
+  syncCommandButtons();
   if(p)$('target').textContent=state.dashboardMode==='time'?`Target ${p.time.toFixed(1)} seconds`:`Target ${p.weight.toFixed(1)} grams`;
   try{
     await api('/api/v1/profile',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({profile})});
     toast(`${['Single','Double','Custom'][profile]} profile selected`);
   }catch(e){toast(e.message,true);}
-  finally{setTimeout(()=>document.querySelectorAll('.dose').forEach(b=>b.disabled=lastPhase!=='IDLE'),250);}
+  finally{profileSelectPending=false;syncCommandButtons();}
 }
 document.querySelectorAll('.dose').forEach(b=>b.onclick=()=>selectProfile(+b.dataset.profile));
-async function loadDashboardProfiles(){try{renderDosePicker(await api('/api/v1/settings'));}catch{}}
-loadDashboardProfiles();
+async function loadDashboardProfiles(force=false){
+  if(!force&&state.settings){renderDosePicker(state.settings);return;}
+  if(!force&&(state.dashboardProfiles||settingsLoadPromise))return;
+  try{
+    const s=await api('/api/v1/settings');
+    if(state.settings){state.settings.grind_mode=s.grind_mode;$('grindMode').value=s.grind_mode;}
+    renderDosePicker(s);
+  }catch{}
+}
 
 /* --- Morning Note Studio --- */
 const NOTE_THEMES={
@@ -1318,33 +1379,37 @@ async function syncNoteClock(n){
       body:new URLSearchParams({epoch:Math.floor(Date.now()/1000),tz_offset_min:tz})});
   }catch{return n;}
 }
-let noteHydrated=false;
-async function loadNote(){
-  try{
-    const n=await syncNoteClock(await api('/api/v1/note'));
-    renderNoteStatus(n);
-    if(!noteHydrated&&(n.headline||n.body||n.signature)){
-      noteHydrated=true;
-      $('noteHeadline').value=n.headline||'';
-      $('noteBody').value=n.body||'';
-      $('noteSignature').value=n.signature||'';
-      $('noteClearOnGrind').checked=!!n.clear_on_grind;
-      setNoteTheme(n.theme||'espresso');
-      if(n.mode==='immediate')setNoteMode('immediate');
-      else if(n.mode==='daily'){setNoteMode('daily');$('noteStartTime').value=fmtMin(n.start_min);$('noteEndTime').value=fmtMin(n.end_min);}
-      else if(n.mode==='one_shot'&&n.start_epoch){
-        const sd=new Date(n.start_epoch*1000),ed=new Date(n.end_epoch*1000),pad=v=>String(v).padStart(2,'0');
-        setNoteMode('date');
-        $('noteDate').value=formatLocalDate(sd);
-        noteDateEdited=true;
-        $('noteStartTime').value=`${pad(sd.getHours())}:${pad(sd.getMinutes())}`;
-        $('noteEndTime').value=`${pad(ed.getHours())}:${pad(ed.getMinutes())}`;
+let noteHydrated=false,noteInFlight=null;
+function loadNote(){
+  if(noteInFlight)return noteInFlight;
+  noteInFlight=(async()=>{
+    try{
+      const n=await syncNoteClock(await api('/api/v1/note'));
+      renderNoteStatus(n);
+      if(!noteHydrated&&(n.headline||n.body||n.signature)){
+        noteHydrated=true;
+        $('noteHeadline').value=n.headline||'';
+        $('noteBody').value=n.body||'';
+        $('noteSignature').value=n.signature||'';
+        $('noteClearOnGrind').checked=!!n.clear_on_grind;
+        setNoteTheme(n.theme||'espresso');
+        if(n.mode==='immediate')setNoteMode('immediate');
+        else if(n.mode==='daily'){setNoteMode('daily');$('noteStartTime').value=fmtMin(n.start_min);$('noteEndTime').value=fmtMin(n.end_min);}
+        else if(n.mode==='one_shot'&&n.start_epoch){
+          const sd=new Date(n.start_epoch*1000),ed=new Date(n.end_epoch*1000),pad=v=>String(v).padStart(2,'0');
+          setNoteMode('date');
+          $('noteDate').value=formatLocalDate(sd);
+          noteDateEdited=true;
+          $('noteStartTime').value=`${pad(sd.getHours())}:${pad(sd.getMinutes())}`;
+          $('noteEndTime').value=`${pad(ed.getHours())}:${pad(ed.getMinutes())}`;
+        }
+        renderNoteCanvas();
       }
-      renderNoteCanvas();
-    }
-  }catch{}
+    }catch{if($('noteClockState').textContent.includes('Checking'))$('noteClockState').textContent='Clock status unavailable';}
+    finally{noteInFlight=null;}
+  })();
+  return noteInFlight;
 }
-loadNote();
 renderNoteCanvas();
 
 async function prepareImageUpload(statusEl){
@@ -1445,11 +1510,16 @@ function renderSafety(s){
   $('wifiTxPower').value=String(s.wifi_tx_power_dbm??0);
   renderCupMeter();
 }
-async function loadSafety(){
-  try{renderSafety(await api('/api/v1/safety'));}
-  catch(e){if(state.page==='settings')toast(e.message,true);}
+let safetyInFlight=null;
+function loadSafety(){
+  if(safetyInFlight)return safetyInFlight;
+  safetyInFlight=(async()=>{
+    try{renderSafety(await api('/api/v1/safety'));}
+    catch(e){if(state.page==='settings')toast(e.message,true);}
+    finally{safetyInFlight=null;}
+  })();
+  return safetyInFlight;
 }
-loadSafety();
 $('refreshSafetyBtn').onclick=()=>loadSafety();
 $('saveSafetyBtn').onclick=async()=>{
   $('saveSafetyBtn').disabled=true;
@@ -1515,7 +1585,7 @@ function renderOtaStatus(s){
   $('otaProgress').style.width=`${ota.progress||0}%`;
   $('otaButton').disabled=busy;$('installUpdate').disabled=busy;
   $('rebootButton').disabled=busy||rebootRequestPending;
-  $('otaMessage').textContent=ota.failed?'Firmware update failed. Previous firmware retained; check diagnostic log.':ota.active?`Installing ${ota.progress||0}% — do not remove power.`:ota.preparing?'Preparing grinder for update…':'Advanced fallback: choose a compatible ESP32 .bin application image.';
+  $('otaMessage').textContent=ota.failed?'Firmware update failed. Your previous firmware is retained; refresh the diagnostic log for details.':ota.active?`Installing ${ota.progress||0}% — do not remove power.`:ota.preparing?'Preparing grinder for update…':'Advanced fallback: choose a compatible ESP32 .bin application image.';
   if(githubInstall&&compareVersions(s.firmware.version,githubInstall.tag)===0){
     githubInstall=null;state.releaseChecked=false;toast('Firmware update confirmed');
   }else if(!otaRequestPending&&(ota.failed||(githubInstall&&!ota.active&&!ota.preparing&&performance.now()-githubInstall.startedAt>3000))){
@@ -1525,6 +1595,9 @@ function renderOtaStatus(s){
   }
 }
 async function refreshStatus(){
+  if(statusRefreshInFlight)return;
+  statusRefreshInFlight=true;
+  clearTimeout(statusRefreshTimer);statusRefreshTimer=0;
   try{
     const s=await api('/api/v1/status');state.deviceStatus=s;
     $('firmware').textContent=`${s.firmware.version} · build ${s.firmware.build}`;
@@ -1537,8 +1610,16 @@ async function refreshStatus(){
     renderOtaStatus(s);
     if(!state.releaseChecked&&!s.ota.failed)checkForUpdate();
   }catch{$('network').textContent='Unavailable';}
+  finally{statusRefreshInFlight=false;scheduleStatusRefresh();}
 }
-refreshStatus();setInterval(refreshStatus,1500);
+let statusRefreshInFlight=false,statusRefreshTimer=0;
+function scheduleStatusRefresh(){
+  clearTimeout(statusRefreshTimer);statusRefreshTimer=0;
+  const otaBusy=otaRequestPending||!!githubInstall||!!state.deviceStatus?.ota?.active||!!state.deviceStatus?.ota?.preparing;
+  if(otaBusy)statusRefreshTimer=setTimeout(refreshStatus,1500);
+  else if(state.page==='settings'&&!document.hidden)statusRefreshTimer=setTimeout(refreshStatus,10000);
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&state.page==='settings')refreshStatus();else scheduleStatusRefresh();});
 
 $('profileFields').innerHTML=['Single','Double','Custom'].map((name,i)=>
   `<div class="profile"><h3>${name}</h3><label class="field"><span>Weight (g)</span><input id="weight${i}" class="input num" type="number" min="5" max="1000" step="0.1"></label><label class="field" style="margin-top:9px"><span>Time (seconds)</span><input id="time${i}" class="input num" type="number" min="0.5" max="25" step="0.1"></label></div>`
@@ -1556,7 +1637,7 @@ async function loadCustomPreview(enabled){
   const p=$('customPreview');p.style.backgroundImage='';p.textContent=enabled?'Loading…':'Your image';
   if(!enabled)return;
   try{
-    const r=await fetch('/api/v1/screensaver/image',{cache:'no-store'});if(!r.ok)throw new Error();
+    const r=await fetchWithTimeout('/api/v1/screensaver/image',{},10000);if(!r.ok)throw new Error();
     const raw=new Uint8Array(await r.arrayBuffer());if(raw.length!==280*456*2)throw new Error();
     const c=$('screensaverCanvas'),x=c.getContext('2d'),img=x.createImageData(280,456);
     for(let i=0,j=0;i<raw.length;i+=2,j+=4){
@@ -1567,36 +1648,41 @@ async function loadCustomPreview(enabled){
     p.style.background=`center/cover no-repeat url(${c.toDataURL('image/jpeg',.72)})`;
   }catch{p.textContent='Custom image';}
 }
-async function settingsApi(url,options={},timeoutMs=15000){
-  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
-  try{return await api(url,{...options,signal:controller.signal});}
-  catch(e){if(e.name==='AbortError')throw new Error('Request timed out. Reload settings to check.');throw e;}
-  finally{clearTimeout(timer);}
-}
-async function loadSettings({throwOnError=false}={}){
-  try{
-    const s=await settingsApi('/api/v1/settings');state.settings=s;renderDosePicker(s);
-    $('currentProfile').value=s.current_profile;$('grindMode').value=s.grind_mode;
-    s.profiles.forEach((p,i)=>{$(`weight${i}`).value=p.weight;$(`time${i}`).value=p.time;});
-    setCheck('autoStart',s.automatic.start);$('autoStartThreshold').value=s.automatic.threshold_g??50;
-    setCheck('autoReturn',s.automatic.return);setCheck('swipeEnabled',s.swipe_enabled);setCheck('manualHoldMode',!!s.manual_hold_mode);setCheck('loggingEnabled',s.logging_enabled);
-    $('purgeMode').value=s.purge.mode;$('purgeAmount').value=s.purge.amount_g;$('freshness').value=s.purge.freshness_hours;
-    $('motorLatency').value=s.motor_latency_ms??50;$('coastRatio').value=s.coast_ratio;
-    $('brightness').value=s.display.brightness;$('screensaverBrightness').value=s.display.screensaver_brightness;
-    $('brightnessOut').value=`${s.display.brightness}%`;$('screensaverBrightnessOut').value=`${s.display.screensaver_brightness}%`;
-    setCheck('screensaverStartup',s.display.screensaver_startup);setCheck('screensaverSleep',s.display.screensaver_sleep);
-    setCheck('displayOffEnabled',s.display.display_off_enabled);
-    setCheck('rotate180',!!s.display.rotate_180);
-    $('idleTimeout').value=s.display.screensaver_idle_timeout_s;$('displayOffDelay').value=s.display.display_off_delay_s;
-    $('displayOffDelay').disabled=!s.display.display_off_enabled;$('startupTimeout').value=s.display.screensaver_startup_timeout_s;
-    $('gaggimateHost').value=s.display.gaggimate_host||'gaggimate.local';
-    setCheck('bluetoothStartup',s.bluetooth_startup);
-    $('deleteScreensaver').disabled=!s.display.has_custom_screensaver;
-    document.querySelector('[data-style=custom]').disabled=!s.display.has_custom_screensaver;
-    selectStyle(s.display.screensaver_style);
-    selectGrindLayout(s.display.grind_layout||'arc');
-    loadCustomPreview(s.display.has_custom_screensaver);
-  }catch(e){if(throwOnError)throw e;toast(e.message,true);}
+let settingsLoadToken=0,settingsLoadPromise=null;
+function loadSettings({throwOnError=false}={}){
+  if(settingsSavePending&&!throwOnError)return settingsLoadPromise||Promise.resolve();
+  if(settingsLoadPromise&&!throwOnError)return settingsLoadPromise;
+  const token=++settingsLoadToken;
+  const run=(async()=>{
+    try{
+      const s=await settingsApi('/api/v1/settings');
+      if(token!==settingsLoadToken)return;
+      state.settings=s;renderDosePicker(s);
+      $('currentProfile').value=s.current_profile;$('grindMode').value=s.grind_mode;
+      s.profiles.forEach((p,i)=>{$(`weight${i}`).value=p.weight;$(`time${i}`).value=p.time;});
+      setCheck('autoStart',s.automatic.start);$('autoStartThreshold').value=s.automatic.threshold_g??50;
+      setCheck('autoReturn',s.automatic.return);setCheck('swipeEnabled',s.swipe_enabled);setCheck('manualHoldMode',!!s.manual_hold_mode);setCheck('loggingEnabled',s.logging_enabled);
+      $('purgeMode').value=s.purge.mode;$('purgeAmount').value=s.purge.amount_g;$('freshness').value=s.purge.freshness_hours;
+      $('motorLatency').value=s.motor_latency_ms??50;$('coastRatio').value=s.coast_ratio;
+      $('brightness').value=s.display.brightness;$('screensaverBrightness').value=s.display.screensaver_brightness;
+      $('brightnessOut').value=`${s.display.brightness}%`;$('screensaverBrightnessOut').value=`${s.display.screensaver_brightness}%`;
+      setCheck('screensaverStartup',s.display.screensaver_startup);setCheck('screensaverSleep',s.display.screensaver_sleep);
+      setCheck('displayOffEnabled',s.display.display_off_enabled);
+      setCheck('rotate180',!!s.display.rotate_180);
+      $('idleTimeout').value=s.display.screensaver_idle_timeout_s;$('displayOffDelay').value=s.display.display_off_delay_s;
+      $('displayOffDelay').disabled=!s.display.display_off_enabled;$('startupTimeout').value=s.display.screensaver_startup_timeout_s;
+      $('gaggimateHost').value=s.display.gaggimate_host||'gaggimate.local';
+      setCheck('bluetoothStartup',s.bluetooth_startup);
+      $('deleteScreensaver').disabled=!s.display.has_custom_screensaver;
+      document.querySelector('[data-style=custom]').disabled=!s.display.has_custom_screensaver;
+      selectStyle(s.display.screensaver_style);
+      selectGrindLayout(s.display.grind_layout||'arc');
+      loadCustomPreview(s.display.has_custom_screensaver);
+    }catch(e){if(throwOnError)throw e;if(token===settingsLoadToken)toast(e.message,true);}
+    finally{if(settingsLoadPromise===run)settingsLoadPromise=null;}
+  })();
+  settingsLoadPromise=run;
+  return run;
 }
 $('brightness').oninput=e=>$('brightnessOut').value=`${e.target.value}%`;
 $('screensaverBrightness').oninput=e=>$('screensaverBrightnessOut').value=`${e.target.value}%`;
@@ -1622,40 +1708,51 @@ function settingsBody(){
   return q;
 }
 let settingsSavePending=false;
+async function settingsApi(url,options={},timeoutMs=15000){
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeoutMs);
+  try{return await api(url,{...options,signal:controller.signal});}
+  catch(e){if(e.name==='AbortError')throw new Error('Request timed out. Settings may have changed; reload to check.');throw e;}
+  finally{clearTimeout(timer);}
+}
 async function waitForSettingsSave(id,timeoutMs=15000){
-  if(!Number.isInteger(id)||id<=0)throw new Error('Could not confirm save.');
+  if(!Number.isInteger(id)||id<=0)throw new Error('Save was accepted but this firmware cannot confirm it. Reload settings to check.');
   const deadline=performance.now()+timeoutMs;
   while(performance.now()<deadline){
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),Math.max(1,deadline-performance.now()));
     let result;
     try{result=await api('/api/v1/settings/result?id='+id,{signal:controller.signal});}
-    catch(e){if(e.name==='AbortError')break;throw new Error('Could not confirm save. Reload settings to check.');}
+    catch(e){if(e.name==='AbortError')break;throw new Error('Could not confirm the save. Reload settings to check.');}
     finally{clearTimeout(timer);}
-    if(result.request_id!==id)throw new Error('Save result mismatch.');
+    if(result.request_id!==id)throw new Error('Save result did not match. Reload settings to check.');
     if(['saved','failed','busy'].includes(result.status))return result.status;
-    await new Promise(r=>setTimeout(r,250));
+    if(result.status!=='pending')throw new Error('Save result is unavailable. Reload settings to check.');
+    await new Promise(resolve=>setTimeout(resolve,Math.min(250,Math.max(0,deadline-performance.now()))));
   }
-  throw new Error('Save is still unconfirmed. Reload settings before retrying.');
+  throw new Error('Save is still unconfirmed. Reload settings before trying again.');
 }
 $('settingsForm').onsubmit=async e=>{
   e.preventDefault();if(settingsSavePending)return;
   settingsSavePending=true;$('saveSettings').disabled=true;$('reloadSettings').disabled=true;
   $('settingsForm').inert=true;$('settingsPending').textContent='Saving on the grinder…';
-  $('saveHint').textContent='Saving on the grinder…';
+  $('settingsForm').setAttribute('aria-busy','true');$('saveHint').textContent='Saving on the grinder…';
   let confirmed=false;
   try{
     const accepted=await settingsApi('/api/v1/settings',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:settingsBody()});
     const result=await waitForSettingsSave(accepted.request_id);
-    if(result==='busy')throw new Error('Grinder is busy; try again when idle.');
-    if(result==='failed'){await loadSettings();throw new Error('Some settings could not be saved.');}
+    if(result==='busy')throw new Error('Grinder is busy. No settings were changed; try again when idle.');
+    if(result==='failed'){
+      try{await loadSettings({throwOnError:true});}catch{throw new Error('Some settings may have changed, but the save failed. Could not reload them; check again before retrying.');}
+      throw new Error('Some settings could not be saved. Current values have been reloaded; please check them.');
+    }
     confirmed=true;await loadSettings({throwOnError:true});
-    $('saveHint').textContent='Saved on the grinder.';toast('Settings saved');
+    $('saveHint').textContent='Saved on the grinder.';toast('Settings saved on the grinder');
   }catch(err){
-    const m=confirmed?'Saved, but could not reload. Please reload to check.':err.message;
+    const m=confirmed?'Settings were saved, but could not be reloaded. Please reload to check.':err.message;
     $('saveHint').textContent=m;toast(m,true);
   }finally{
     settingsSavePending=false;$('saveSettings').disabled=false;$('reloadSettings').disabled=false;
     $('settingsForm').inert=false;$('settingsPending').textContent='';
+    $('settingsForm').removeAttribute('aria-busy');
   }
 };
 $('reloadSettings').onclick=()=>loadSettings();
@@ -1807,16 +1904,23 @@ function renderHistoryAnalytics(){
   drawUsageChart(sessions);
   renderHistoryList(sessions);
 }
-async function loadHistory(){
-  const list=$('historyList');list.innerHTML='<div class="empty">Loading history…</div>';
-  try{
-    const [h,st]=await Promise.all([api('/api/v1/history'),api('/api/v1/stats').catch(()=>null)]);
-    state.history=h.sessions||[];
-    if(st){state.stats=st;renderLifetimeStats();}
-    renderHistoryAnalytics();
-    const visible=filteredHistory();
-    if(visible.length)openHistory(visible[0].id);
-  }catch(e){list.innerHTML=`<div class="empty">${esc(e.message)}</div>`;toast(e.message,true);}
+let historyInFlight=null,historyLoaded=false,historyDetailToken=0;
+function loadHistory(){
+  if(historyInFlight)return historyInFlight;
+  historyInFlight=(async()=>{
+    const list=$('historyList');list.innerHTML='<div class="empty">Loading history…</div>';
+    try{
+      const [h,st]=await Promise.all([api('/api/v1/history'),api('/api/v1/stats').catch(()=>null)]);
+      state.history=h.sessions||[];historyLoaded=true;
+      if(st){state.stats=st;renderLifetimeStats();}
+      renderHistoryAnalytics();
+      const visible=filteredHistory();
+      if(visible.length)openHistory(visible[0].id);
+      return true;
+    }catch(e){list.innerHTML=`<div class="empty">${esc(e.message)}</div>`;toast(e.message,true);return false;}
+    finally{historyInFlight=null;}
+  })();
+  return historyInFlight;
 }
 function renderHistoryList(sessions){
   const list=$('historyList'),items=sessions||filteredHistory();
@@ -1840,12 +1944,20 @@ function parseSession(buffer){
   return {session,rows,events,schema,buffer};
 }
 async function openHistory(id){
+  const token=++historyDetailToken;
   try{
-    const r=await fetch(`/api/v1/history/session?id=${id}`,{cache:'no-store'});
-    if(!r.ok)throw new Error(await r.text());
-    state.selected=parseSession(await r.arrayBuffer());
+    const r=await fetchWithTimeout(`/api/v1/history/session?id=${id}`,{},10000);
+    if(!r.ok){
+      const text=await r.text();
+      let msg='';
+      try{msg=JSON.parse(text)?.error||'';}catch{}
+      throw new Error(msg||text||`Request failed (${r.status})`);
+    }
+    const d=parseSession(await r.arrayBuffer());
+    if(token!==historyDetailToken)return;
+    state.selected=d;
     renderHistoryList();renderHistoryDetail();
-  }catch(e){toast(e.message,true);}
+  }catch(e){if(token===historyDetailToken)toast(e.name==='AbortError'?'Loading session timed out.':e.message,true);}
 }
 function renderHistoryDetail(){
   const d=state.selected,s=d.session,el=$('historyDetail');
@@ -1877,9 +1989,17 @@ document.querySelectorAll('.ptab').forEach(b=>b.onclick=()=>{
   renderHistoryAnalytics();
 });
 $('dateFrom').onchange=$('dateTo').onchange=()=>renderHistoryAnalytics();
-$('exportPeriodCsv').onclick=()=>{
+$('exportPeriodCsv').onclick=async()=>{
+  const btn=$('exportPeriodCsv');if(btn.disabled)return;
+  if(!historyLoaded){
+    let ok=false;
+    btn.disabled=true;
+    try{ok=await loadHistory();}
+    finally{btn.disabled=false;}
+    if(!ok)return;
+  }
   const items=filteredHistory();
-  if(!items.length){toast('No grinds in selected period to export',true);return;}
+  if(!items.length){toast('No saved dose sessions in this period to export',true);return;}
   const rows=['date,session_id,profile,mode,target_g,final_g,error_g,pulses,motor_s,result',
     ...items.map(s=>`${s.timestamp>1609459200?new Date(s.timestamp*1000).toISOString():''},${s.id},${['Single','Double','Custom'][s.profile]||s.profile},${s.mode},${s.target_weight.toFixed(2)},${s.final_weight.toFixed(2)},${s.error_grams.toFixed(2)},${s.pulses},${(s.motor_time_ms/1000).toFixed(2)},${s.result||''}`)];
   const blob=new Blob([rows.join('\n')],{type:'text/csv'});
@@ -1916,7 +2036,7 @@ async function checkForUpdate(){
   state.releaseChecked=true;$('checkUpdate').disabled=true;$('installUpdate').style.display='none';
   $('releaseStatus').textContent='Checking latest GitHub release…';
   try{
-    const response=await fetch('https://api.github.com/repos/Clinteastman/smart-grind-by-weight/releases/latest',{cache:'no-store',headers:{Accept:'application/vnd.github+json'}});
+    const response=await fetchWithTimeout('https://api.github.com/repos/Clinteastman/smart-grind-by-weight/releases/latest',{headers:{Accept:'application/vnd.github+json'}},10000);
     if(!response.ok)throw new Error(`GitHub check failed (${response.status})`);
     const release=await response.json();
     if(release.draft||release.prerelease)throw new Error('No stable release found.');
@@ -1931,16 +2051,20 @@ async function checkForUpdate(){
     if(!state.latestAsset){$('releaseStatus').textContent=`${tag} is available, missing ${rev.toUpperCase()} asset.`;return;}
     $('releaseStatus').textContent=`${tag} available for ${rev.toUpperCase()}.`;
     $('installUpdate').textContent=`Install ${tag}`;$('installUpdate').style.display='inline-flex';
-  }catch(e){state.latestRelease=null;state.latestAsset=null;showReleaseLink(null);$('releaseStatus').textContent=`Update check: ${e.message}`;}
+  }catch(e){state.latestRelease=null;state.latestAsset=null;showReleaseLink(null);const msg=e.name==='AbortError'?'GitHub release check timed out.':e.message;$('releaseStatus').textContent=`Update check: ${msg}`;}
   finally{$('checkUpdate').disabled=false;}
 }
 $('checkUpdate').onclick=()=>{state.releaseChecked=false;checkForUpdate();};
 async function installFirmwareBlob(blob,name,label=name){
-  if(!name.toLowerCase().endsWith('.bin'))return toast('Choose an ESP32 .bin image',true);
+  if(otaRequestPending||githubInstall)return false;
+  if(!name.toLowerCase().endsWith('.bin')){toast('Choose an ESP32 .bin image',true);return false;}
   const magic=new Uint8Array(await blob.slice(0,1).arrayBuffer())[0];
-  if(magic!==0xe9)return toast('Not a valid ESP32 firmware image',true);
+  if(magic!==0xe9){toast('Not a valid ESP32 firmware image',true);return false;}
+  if(otaRequestPending||githubInstall)return false;
   if(!confirm(`Install ${label}? Grinder will restart when complete.`))return false;
-  $('otaButton').disabled=true;$('installUpdate').disabled=true;
+  otaRequestPending=true;$('otaButton').disabled=true;$('installUpdate').disabled=true;$('rebootButton').disabled=true;
+  scheduleStatusRefresh();
+  let accepted=false;
   try{
     await api('/api/v1/ota/prepare',{method:'POST'});
     let ready=false;
@@ -1948,8 +2072,13 @@ async function installFirmwareBlob(blob,name,label=name){
     if(!ready)throw new Error('Could not free enough memory for OTA.');
     const form=new FormData();form.append('firmware',blob,name);
     await api('/api/v1/ota',{method:'POST',body:form});
-    toast('Firmware accepted; grinder restarting');return true;
-  }catch(e){toast(e.message,true);refreshStatus();return false;}
+    accepted=true;toast('Firmware accepted; grinder restarting');return true;
+  }catch(e){toast(e.message,true);return false;}
+  finally{
+    otaRequestPending=false;
+    if(!accepted){$('otaButton').disabled=false;$('installUpdate').disabled=false;$('rebootButton').disabled=rebootRequestPending;}
+    refreshStatus();
+  }
 }
 $('otaButton').onclick=async()=>{const f=$('firmwareFile').files[0];if(!f)return toast('Choose a .bin file first',true);await installFirmwareBlob(f,f.name);};
 $('installUpdate').onclick=async()=>{
@@ -1957,21 +2086,60 @@ $('installUpdate').onclick=async()=>{
   const release=state.latestRelease,asset=state.latestAsset;
   if(!release||!asset)return checkForUpdate();
   if(!confirm(`Install ${release.tag_name}? Grinder will download and restart.`))return;
-  otaRequestPending=true;$('installUpdate').disabled=true;$('otaButton').disabled=true;
+  otaRequestPending=true;$('installUpdate').disabled=true;$('otaButton').disabled=true;$('rebootButton').disabled=true;
   $('releaseStatus').textContent='Preparing grinder for update…';
+  let started=false;
   try{
     await api('/api/v1/ota/prepare',{method:'POST'});
     let ready=false;
     for(let n=0;n<60;n++){await new Promise(r=>setTimeout(r,250));const s=await api('/api/v1/status');if(s.ota.ready){ready=true;break;}}
     if(!ready)throw new Error('Could not free enough memory for OTA.');
     await api('/api/v1/ota/github',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({tag:release.tag_name})});
-    githubInstall={tag:release.tag_name,startedAt:performance.now()};
+    githubInstall={tag:release.tag_name,startedAt:performance.now()};started=true;
     $('releaseStatus').textContent=`Installing ${release.tag_name}…`;
     toast('Update started on grinder');
   }catch(e){$('releaseStatus').textContent=`Update error: ${e.message}`;toast(e.message,true);}
-  finally{otaRequestPending=false;refreshStatus();}
+  finally{
+    otaRequestPending=false;
+    if(!started){$('installUpdate').disabled=false;$('otaButton').disabled=false;$('rebootButton').disabled=rebootRequestPending;}
+    refreshStatus();
+  }
 };
 window.onresize=()=>{if(state.page==='dashboard')drawLive();if(state.page==='history'&&state.selected)drawHistory(state.selected);};
+window.addEventListener('pagehide',()=>{
+  unloading=true;
+  if(reconnectTimer){clearTimeout(reconnectTimer);reconnectTimer=0;}
+  clearTimeout(statusRefreshTimer);statusRefreshTimer=0;
+  try{ws?.close(1000);}catch{}
+});
+window.addEventListener('pageshow',e=>{
+  if(!unloading&&!e.persisted)return;
+  unloading=false;retry=500;
+  if(!ws||ws.readyState>1)connect();
+  scheduleStatusRefresh();
+});
+(async function initStudio(){
+  const bootPage=state.page;
+  if(bootPage==='settings'){
+    await loadSettings();
+    await loadSafety();
+    await refreshStatus();
+    await loadNote();
+  }else if(bootPage==='history'){
+    await loadHistory();
+    await loadDashboardProfiles();
+    await refreshStatus();
+    await loadNote();
+  }else if(bootPage==='notes'){
+    await loadNote();
+    await loadDashboardProfiles();
+    await refreshStatus();
+  }else{
+    await loadDashboardProfiles();
+    await refreshStatus();
+    await loadNote();
+  }
+})();
 </script>
 </body>
 </html>

@@ -438,6 +438,9 @@ float WeightSensor::get_weight_low_latency() const {
 }
 
 float WeightSensor::get_display_weight() {
+    if (!tare_initialized_.load()) {
+        return 0.0f;
+    }
     float weight = raw_to_weight(raw_filter.get_display_raw());
     // Clamp tiny values around zero to prevent -0.0g display
     if (weight > -0.05f && weight < 0.05f) {
@@ -766,6 +769,7 @@ bool WeightSensor::sample_and_feed_filter() {
                     // Use CircularBufferMath smoothed data instead of original smoothedData()
                     int32_t smoothed_raw = raw_filter.get_smoothed_raw(250); // 250ms window for stability
                     tare_offset = smoothed_raw;  // Set tare offset to smoothed raw ADC value
+                    raw_filter.reset_display_filter();
                     tare_initialized_.store(true);
                     tareTimes = 0;
                     doTare = 0;
@@ -872,6 +876,7 @@ void WeightSensor::tareNoDelay() {
     // collected. Suppress the mechanical preload instead of presenting it as
     // coffee weight to the UI/API.
     tare_initialized_.store(false);
+    raw_filter.reset_display_filter();
     doTare = 1;
     tareTimes = 0;
     tareStatus = 0;

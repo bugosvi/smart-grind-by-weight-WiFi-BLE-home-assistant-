@@ -46,7 +46,7 @@ struct DeviceSettingsUpdate {
     bool rotate_180 = false;
     bool has_manual_hold_mode = false;
     bool manual_hold_mode = false;
-    bool bluetooth_startup = true;
+    bool bluetooth_startup = false;
 };
 
 class DeviceApi {
@@ -115,11 +115,24 @@ private:
     std::atomic<bool> settings_cache_dirty_{false};
     bool initialized_ = false;
 
+    struct PendingAck {
+        uint32_t client_id;
+        uint32_t request_id;
+        uint32_t expires_ms;
+        bool has_request_id;
+        bool accepted;
+        char action[24];
+        char reason[64];
+    };
+    QueueHandle_t ack_queue_ = nullptr;
+    SemaphoreHandle_t ack_mutex_ = nullptr;
+
     void handle_event(AsyncWebSocket* server, AsyncWebSocketClient* client,
                       AwsEventType type, void* arg, uint8_t* data, size_t len);
     void add_client(AsyncWebSocketClient* client);
     void remove_client(uint32_t client_id);
     void queue_command(uint32_t client_id, const uint8_t* data, size_t len);
+    void flush_pending_acks();
     void send_ack(uint32_t client_id, uint32_t request_id, bool has_request_id,
                   const char* action, bool accepted, const char* reason);
     void send_ack(const Command& command, const char* action, bool accepted,

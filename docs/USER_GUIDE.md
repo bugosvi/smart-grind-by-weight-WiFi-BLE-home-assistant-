@@ -201,7 +201,7 @@ Both automation settings rely on the same smoothed weight deltas used for flow d
 
 ## Bluetooth connectivity
 
-Bluetooth can be configured in **Menu → Bluetooth** with optional auto-startup (5-minute timer) or manual control (30-minute timer when manually enabled). The blue Bluetooth symbol in the top-right corner indicates when active. Bluetooth enables wireless firmware updates via BLE OTA, legacy grind-data export and device management. Grind session logging is configurable in **Menu → Data → Logging** and is enabled by default so the local web History page works immediately; disable it if you do not want sessions written to flash.
+Bluetooth startup auto-enable is **disabled by default** so Wi-Fi, Smart Grind Studio, and Home Assistant get full 2.4 GHz radio responsiveness (no modem sleep) and maximum free internal RAM. You can enable Bluetooth on demand in **Menu → Bluetooth** (30-minute timer) or turn **Enable Bluetooth at startup** (5-minute boot timer) back on from **Menu → Bluetooth** or Smart Grind Studio **Settings**. The blue Bluetooth symbol in the top-right corner indicates when active, enabling legacy BLE OTA updates and BLE grind-data export. Grind session logging is configurable in **Menu → Data → Logging** and is enabled by default so the local web History page works immediately; disable it if you do not want sessions written to flash.
 
 ---
 

@@ -1316,7 +1316,7 @@ void MenuScreen::update_bluetooth_startup_toggle() {
     prefs.begin("bluetooth", true); // read-only
 
     // Load startup value from preferences (default to false)
-    bool startup_enabled = prefs.getBool("startup", true);
+    bool startup_enabled = prefs.getBool("startup", false);
     prefs.end();
 
     // Update toggle state

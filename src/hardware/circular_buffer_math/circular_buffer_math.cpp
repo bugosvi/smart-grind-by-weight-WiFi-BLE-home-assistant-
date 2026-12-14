@@ -6,8 +6,8 @@
 CircularBufferMath::CircularBufferMath() {
     write_index = 0;
     samples_count = 0;
-    display_filtered_raw = 0;
-    display_filter_initialized = false;
+    display_filtered_raw.store(0, std::memory_order_relaxed);
+    display_filter_initialized.store(false, std::memory_order_relaxed);
     flow_stable_since_ms = 0;
     flow_stability_initialized = false;
     
@@ -150,31 +150,35 @@ int32_t CircularBufferMath::get_raw_low_latency() const {
 int32_t CircularBufferMath::get_display_raw() {
     // Asymmetric display filter on raw values (fast up, slow down)
     int32_t current_raw = get_smoothed_raw(300); // 300ms base window
-    
-    if (!display_filter_initialized) {
-        display_filtered_raw = current_raw;
-        display_filter_initialized = true;
-        return display_filtered_raw;
+
+    if (!display_filter_initialized.load(std::memory_order_acquire)) {
+        display_filtered_raw.store(current_raw, std::memory_order_relaxed);
+        display_filter_initialized.store(true, std::memory_order_release);
+        return current_raw;
     }
-    
+
+    int32_t prev_raw = display_filtered_raw.load(std::memory_order_relaxed);
+
     // Apply asymmetric filter (fast up, slow down) - adapted for raw values
     // Use deadband equivalent to ~0.01g in raw units (approximate)
     int32_t raw_deadband = 100; // This should be configurable based on calibration
-    
-    if (abs(current_raw - display_filtered_raw) < raw_deadband) {
-        return display_filtered_raw; // No change within deadband
+
+    if (abs(current_raw - prev_raw) < raw_deadband) {
+        return prev_raw; // No change within deadband
     }
-    
-    if (current_raw > display_filtered_raw) {
+
+    int32_t next_raw;
+    if (current_raw > prev_raw) {
         // Fast response for increases
-        display_filtered_raw = current_raw;
+        next_raw = current_raw;
     } else {
         // Slow response for decreases
         float alpha = SYS_DISPLAY_FILTER_ALPHA_DOWN; // From constants.h
-        display_filtered_raw = (int32_t)(alpha * current_raw + (1.0f - alpha) * display_filtered_raw);
+        next_raw = (int32_t)(alpha * current_raw + (1.0f - alpha) * prev_raw);
     }
-    
-    return display_filtered_raw;
+
+    display_filtered_raw.store(next_raw, std::memory_order_relaxed);
+    return next_raw;
 }
 
 int32_t CircularBufferMath::get_raw_high_latency() const {
@@ -515,14 +519,15 @@ int32_t CircularBufferMath::get_max_raw(uint32_t window_ms) const {
 }
 
 void CircularBufferMath::reset_display_filter() {
-    display_filter_initialized = false;
-    display_filtered_raw = 0;
+    display_filter_initialized.store(false, std::memory_order_release);
+    display_filtered_raw.store(0, std::memory_order_relaxed);
 }
 
 void CircularBufferMath::clear_all_samples() {
     write_index = 0;
     samples_count = 0;
-    display_filter_initialized = false;
+    display_filter_initialized.store(false, std::memory_order_release);
+    display_filtered_raw.store(0, std::memory_order_relaxed);
     flow_stability_initialized = false;
     
     // Clear buffer

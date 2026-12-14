@@ -132,7 +132,7 @@ using std::min;
 uint32_t clock_ms=0;
 uint32_t millis(){return clock_ms;}
 constexpr int32_t kAdcSaturationMargin=0xFFFF,kAdcMaximumRaw=0xFFFFFF;
-struct Filter {void add_sample(int32_t,uint32_t){} int32_t get_smoothed_raw(int){return 42;}};
+struct Filter {void add_sample(int32_t,uint32_t){} int32_t get_smoothed_raw(int){return 42;} void reset_display_filter(){}};
 class WeightSensor {
 public:
  bool adc_driver=true,fault=false,waiting=true,read_ok=true;

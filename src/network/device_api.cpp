@@ -220,8 +220,26 @@ void DeviceApi::init(AsyncWebServer* server, HardwareManager* hardware,
     grind_controller_ = grind_controller;
     profile_controller_ = profile_controller;
     command_queue_ = xQueueCreate(8, sizeof(Command));
+    ack_queue_ = xQueueCreate(16, sizeof(PendingAck));
+    ack_mutex_ = xSemaphoreCreateMutex();
     settings_mutex_ = xSemaphoreCreateMutex();
-    if (!command_queue_ || !settings_mutex_) {
+    if (!command_queue_ || !ack_queue_ || !ack_mutex_ || !settings_mutex_) {
+        if (command_queue_) {
+            vQueueDelete(command_queue_);
+            command_queue_ = nullptr;
+        }
+        if (ack_queue_) {
+            vQueueDelete(ack_queue_);
+            ack_queue_ = nullptr;
+        }
+        if (ack_mutex_) {
+            vSemaphoreDelete(ack_mutex_);
+            ack_mutex_ = nullptr;
+        }
+        if (settings_mutex_) {
+            vSemaphoreDelete(settings_mutex_);
+            settings_mutex_ = nullptr;
+        }
         hardware_ = nullptr;
         grind_controller_ = nullptr;
         profile_controller_ = nullptr;
@@ -250,6 +268,7 @@ void DeviceApi::update() {
     if (!initialized_) return;
     if (settings_cache_dirty_.exchange(false)) refresh_settings_cache();
     websocket_.cleanupClients(MAX_CLIENTS);
+    flush_pending_acks();
     const uint32_t now = millis();
     if (now - last_publish_ms_ < PUBLISH_INTERVAL_MS) return;
     last_publish_ms_ = now;
@@ -272,8 +291,10 @@ void DeviceApi::update() {
             continue;
         }
         if (!websocket_.hasClient(id)) {
-            slot.store(0);
-            backpressure_skips_[index].store(0);
+            uint32_t expected = id;
+            if (slot.compare_exchange_strong(expected, 0)) {
+                backpressure_skips_[index].store(0);
+            }
             continue;
         }
         if (!websocket_.availableForWrite(id)) {
@@ -284,8 +305,10 @@ void DeviceApi::update() {
                 LOG_BLE("[WEB] Closing WebSocket client %lu after sustained backpressure\n",
                         static_cast<unsigned long>(id));
                 websocket_.close(id, 1013, "client remained too slow");
-                slot.store(0);
-                backpressure_skips_[index].store(0);
+                uint32_t expected = id;
+                if (slot.compare_exchange_strong(expected, 0)) {
+                    backpressure_skips_[index].store(0);
+                }
             }
             continue;
         }
@@ -1303,27 +1326,82 @@ void DeviceApi::refresh_settings_cache() {
              screensaver_style.c_str(), LittleFS.exists(BLE_IMAGE_FILENAME) ? "true" : "false",
              gaggimate_host.c_str(), grind_layout_name,
              read_bool("display", "rotate_180", false) ? "true" : "false",
-             read_bool("bluetooth", "startup", true) ? "true" : "false");
+             read_bool("bluetooth", "startup", false) ? "true" : "false");
     xSemaphoreTake(settings_mutex_, portMAX_DELAY);
     settings_json_cache_ = json;
     xSemaphoreGive(settings_mutex_);
 }
 
+void DeviceApi::flush_pending_acks() {
+    if (!ack_queue_ || !ack_mutex_) return;
+    static constexpr size_t ACK_CAPACITY = 16;
+    PendingAck batch[ACK_CAPACITY];
+    size_t count = 0;
+
+    xSemaphoreTake(ack_mutex_, portMAX_DELAY);
+    while (count < ACK_CAPACITY && xQueueReceive(ack_queue_, &batch[count], 0) == pdTRUE) {
+        ++count;
+    }
+    xSemaphoreGive(ack_mutex_);
+
+    if (count == 0) return;
+
+    size_t requeue_count = 0;
+    const uint32_t now = millis();
+    for (size_t i = 0; i < count; ++i) {
+        const PendingAck ack = batch[i];
+        if (!websocket_.hasClient(ack.client_id) ||
+            static_cast<int32_t>(now - ack.expires_ms) >= 0) {
+            continue;
+        }
+        if (!websocket_.availableForWrite(ack.client_id)) {
+            batch[requeue_count++] = ack;
+            continue;
+        }
+        char message[192];
+        if (ack.has_request_id) {
+            snprintf(message, sizeof(message),
+                     "{\"api\":\"v1\",\"type\":\"ack\",\"rid\":%lu,\"action\":\"%s\",\"accepted\":%s,\"reason\":\"%s\"}",
+                     static_cast<unsigned long>(ack.request_id), ack.action,
+                     ack.accepted ? "true" : "false", ack.reason);
+        } else {
+            snprintf(message, sizeof(message),
+                     "{\"api\":\"v1\",\"type\":\"ack\",\"action\":\"%s\",\"accepted\":%s,\"reason\":\"%s\"}",
+                     ack.action, ack.accepted ? "true" : "false", ack.reason);
+        }
+        websocket_.text(ack.client_id, message);
+    }
+
+    if (requeue_count > 0) {
+        xSemaphoreTake(ack_mutex_, portMAX_DELAY);
+        for (size_t i = requeue_count; i > 0; --i) {
+            if (uxQueueSpacesAvailable(ack_queue_) == 0) {
+                break;
+            }
+            xQueueSendToFront(ack_queue_, &batch[i - 1], 0);
+        }
+        xSemaphoreGive(ack_mutex_);
+    }
+}
+
 void DeviceApi::send_ack(uint32_t client_id, uint32_t request_id, bool has_request_id,
                          const char* action, bool accepted, const char* reason) {
-    if (!websocket_.hasClient(client_id) || !websocket_.availableForWrite(client_id)) return;
-    char message[192];
-    if (has_request_id) {
-        snprintf(message, sizeof(message),
-                 "{\"api\":\"v1\",\"type\":\"ack\",\"rid\":%lu,\"action\":\"%s\",\"accepted\":%s,\"reason\":\"%s\"}",
-                 static_cast<unsigned long>(request_id), action,
-                 accepted ? "true" : "false", reason);
-    } else {
-        snprintf(message, sizeof(message),
-                 "{\"api\":\"v1\",\"type\":\"ack\",\"action\":\"%s\",\"accepted\":%s,\"reason\":\"%s\"}",
-                 action, accepted ? "true" : "false", reason);
+    if (!ack_queue_ || !ack_mutex_ || client_id == 0) return;
+    PendingAck pending{};
+    pending.client_id = client_id;
+    pending.request_id = request_id;
+    pending.expires_ms = millis() + 3000U;
+    pending.has_request_id = has_request_id;
+    pending.accepted = accepted;
+    snprintf(pending.action, sizeof(pending.action), "%s", action ? action : "unknown");
+    snprintf(pending.reason, sizeof(pending.reason), "%s", reason ? reason : "");
+    xSemaphoreTake(ack_mutex_, portMAX_DELAY);
+    if (xQueueSend(ack_queue_, &pending, 0) != pdTRUE) {
+        PendingAck dropped{};
+        xQueueReceive(ack_queue_, &dropped, 0);
+        xQueueSend(ack_queue_, &pending, 0);
     }
-    websocket_.text(client_id, message);
+    xSemaphoreGive(ack_mutex_);
 }
 
 void DeviceApi::send_ack(const Command& command, const char* action, bool accepted,

@@ -8,6 +8,7 @@
 #include "../config/build_info.h"
 #include "../config/constants.h"
 #include "device_page.h"
+#include "device_page_gz.h"
 #include "network_manager.h"
 
 namespace {
@@ -106,14 +107,41 @@ void ProvisioningService::update() {
 
 void ProvisioningService::configure_routes() {
     server_->on("/", HTTP_GET, [](AsyncWebServerRequest* request) {
-        const char* page = network_manager.state() == NetworkState::WIFI_SETUP_AP
-                               ? SETUP_PAGE
-                               : SMART_GRIND_DEVICE_PAGE;
-        // The text overload copies the complete page into an internal-RAM String.
-        // Keep the embedded page in flash and let the async response stream it.
-        AsyncWebServerResponse* response = request->beginResponse(
-            200, "text/html", reinterpret_cast<const uint8_t*>(page), strlen_P(page));
-        response->addHeader("Cache-Control", "no-store");
+        if (network_manager.state() == NetworkState::WIFI_SETUP_AP) {
+            AsyncWebServerResponse* response = request->beginResponse(
+                200, "text/html", reinterpret_cast<const uint8_t*>(SETUP_PAGE), strlen_P(SETUP_PAGE));
+            response->addHeader("Cache-Control", "no-store");
+            request->send(response);
+            return;
+        }
+        if (request->hasHeader("If-None-Match") &&
+            request->getHeader("If-None-Match")->value().indexOf(SMART_GRIND_DEVICE_PAGE_ETAG) >= 0) {
+            AsyncWebServerResponse* response = request->beginResponse(304);
+            response->addHeader("ETag", SMART_GRIND_DEVICE_PAGE_ETAG);
+            response->addHeader("Cache-Control", "no-cache");
+            response->addHeader("Vary", "Accept-Encoding");
+            request->send(response);
+            return;
+        }
+        bool accepts_gzip = false;
+        if (request->hasHeader("Accept-Encoding")) {
+            String enc = request->getHeader("Accept-Encoding")->value();
+            enc.toLowerCase();
+            accepts_gzip = enc.indexOf("gzip") >= 0;
+        }
+        // Keep embedded pages in flash (PROGMEM) and let AsyncWebServer stream directly.
+        AsyncWebServerResponse* response = accepts_gzip
+            ? request->beginResponse(200, "text/html; charset=utf-8",
+                                     SMART_GRIND_DEVICE_PAGE_GZ, sizeof(SMART_GRIND_DEVICE_PAGE_GZ))
+            : request->beginResponse(200, "text/html; charset=utf-8",
+                                     reinterpret_cast<const uint8_t*>(SMART_GRIND_DEVICE_PAGE),
+                                     strlen_P(SMART_GRIND_DEVICE_PAGE));
+        if (accepts_gzip) {
+            response->addHeader("Content-Encoding", "gzip");
+        }
+        response->addHeader("ETag", SMART_GRIND_DEVICE_PAGE_ETAG);
+        response->addHeader("Cache-Control", "no-cache");
+        response->addHeader("Vary", "Accept-Encoding");
         request->send(response);
     });
     server_->on(AsyncURIMatcher::exact("/manifest.webmanifest"), HTTP_GET, [](AsyncWebServerRequest* request) {

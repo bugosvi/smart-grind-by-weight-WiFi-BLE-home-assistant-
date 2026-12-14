@@ -5,6 +5,7 @@
 #include <Arduino.h>
 #include <esp_system.h>
 #include <LittleFS.h>
+#include <WiFi.h>
 #include <nvs_flash.h>
 #include <nvs.h>
 #include "../system/performance_monitor.h"
@@ -68,6 +69,14 @@ BluetoothManager::~BluetoothManager() {
 
 void BluetoothManager::init(Preferences* prefs) {
     log("Bluetooth: Manager initialized (enable via Developer Mode)\n");
+    Preferences bt_prefs;
+    if (bt_prefs.begin("bluetooth", false)) {
+        if (!bt_prefs.getBool("ble_v2_off", false)) {
+            bt_prefs.putBool("startup", false);
+            bt_prefs.putBool("ble_v2_off", true);
+        }
+        bt_prefs.end();
+    }
     ota_handler.init(prefs);
     image_handler.init(&ota_handler);
     // Create UI status queue to marshal UI updates to UI task
@@ -124,6 +133,11 @@ void BluetoothManager::enable(unsigned long timeout_ms) {
     enable_time = millis();
     last_disconnect_time = enable_time; // Start disconnected timeout from enable time
     
+    // Enable WiFi modem sleep for BLE/WiFi radio coexistence before starting BLE
+    if (WiFi.getMode() != WIFI_OFF) {
+        WiFi.setSleep(true);
+    }
+
     // Initialize BLE with delays for power stability
     BLEDevice::init(BLE_DEVICE_NAME);
     
@@ -289,11 +303,18 @@ void BluetoothManager::enable(unsigned long timeout_ms) {
 
 void BluetoothManager::enable_during_bootup() {
     Preferences prefs;
-    prefs.begin("bluetooth", true);
-    if (prefs.getBool("startup", true)) {
+    bool startup = false;
+    if (prefs.begin("bluetooth", false)) {
+        if (!prefs.getBool("ble_v2_off", false)) {
+            prefs.putBool("startup", false);
+            prefs.putBool("ble_v2_off", true);
+        }
+        startup = prefs.getBool("startup", false);
+        prefs.end();
+    }
+    if (startup) {
         enable(BLE_BOOTUP_AUTO_DISABLE_TIMEOUT_MS);
     }
-    prefs.end();
 }
 
 void BluetoothManager::disable() {
@@ -346,6 +367,9 @@ void BluetoothManager::disable() {
     
     // Restore normal power settings
     ota_handler.restore_normal_power_mode();
+    if (WiFi.getMode() != WIFI_OFF && !btStarted()) {
+        WiFi.setSleep(false);
+    }
     log("Bluetooth: Disable complete\n");
 }
 

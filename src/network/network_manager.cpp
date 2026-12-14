@@ -254,6 +254,9 @@ void SmartGrindNetworkManager::begin_connection() {
     last_join_failure_.store(WifiJoinFailure::NONE);
     WiFi.persistent(false);
     WiFi.mode(WIFI_STA);
+    if (!btStarted()) {
+        WiFi.setSleep(false);
+    }
     // Disable background auto-reconnect so update() exclusively gates reconnect
     // bursts behind !grind_active_.load().
     WiFi.setAutoReconnect(false);

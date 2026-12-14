@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <algorithm>
+#include <atomic>
 #include "../../config/constants.h"
 
 /**
@@ -48,8 +49,8 @@ private:
     uint16_t samples_count;
     
     // For asymmetric display filtering (fast up, slow down) on raw values
-    int32_t display_filtered_raw;
-    bool display_filter_initialized;
+    std::atomic<int32_t> display_filtered_raw{0};
+    std::atomic<bool> display_filter_initialized{false};
     
     // Flow rate stability tracking (raw units per second)
     mutable uint32_t flow_stable_since_ms;  // When flow rate first became stable
