@@ -23,24 +23,33 @@ The following exact parts were purchased and physically verified on a **Eureka M
 
 | Component | Variant / Approx. Price | Verified Link | Practical Builder Notes |
 | --- | --- | --- | --- |
-| **Waveshare / SpotPear ESP32-S3 1.64" AMOLED** | Touch + SD/IMU (~$27.50) | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | **⚠️ Not identical to the original V1 board!** Ships marked `Rev1.1` on the back PCB — this is **V2 (`SH8601`)** with a different pinout/pad layout than early V1 guides. Always follow the [V2 wiring diagram below](#installation-and-wiring) (`SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16`, **never GPIO 18**) and flash `--hardware v2`. Includes 4 brass M2 standoffs on the corners. |
-| **T70 1 kg Load Cell** | `Color: T70 1KG` (~$13.85) | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm rectangular 4-hole pattern (`: :`); handles both dosing cups and heavy portafilters. |
-| **HX711 ADC Module (Red, Shielded)** | `Color: red shield 1pcs` (~$1.78) | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | 17.0 × 28.6 mm **red shielded** variant with metal EMI cover to minimize noise from the grinder motor and Wi-Fi radio. |
-| **4-Pin Quick-Disconnect Connector for HX711 *(recommended)*** | 4-pin JST-XH / Dupont pair + angled header | Standard hardware / AliExpress | **💡 Strongly recommended for serviceability!** On our build we skipped this connector and soldered all 4 ESP32 wires directly onto the HX711 — it works cleanly, but any future disassembly of the grinder requires cutting or desoldering the harness. Using a 4-pin quick-disconnect plug between the ESP32 harness and HX711 makes opening or servicing the grinder effortless. |
-| **1000 µF 10 V Rubycon YXF Capacitors** | `10pcs` lot, 10×16 mm (~$2.24) | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a multi-pack (e.g. 10 pcs) and test before powering the ESP32!** On our build, the very first capacitor out of the bag was faulty and dragged the 5 V rail down to **2.6 V**. Replacing it with a fresh capacitor from the pack immediately restored a clean 5 V rail. Always verify polarity and measure 5 V with a multimeter. |
-| **JST-PH 4-Pin Cable (Eureka harness)** | *(Female — reference only)* | [AliExpress](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Plug gender warning:** This specific link is a **female** connector, so we cut the plug off and wired directly (with Wago lever connectors). If you want a plug-and-play, solder-free connection to the Eureka cable, **order a MALE JST-PH 4-pin connector instead!** |
+| **Waveshare / SpotPear ESP32-S3 1.64" AMOLED** | Touch + SD/IMU (~$27.50) | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | **⚠️ Not identical to the original V1 board!** Ships marked `Rev1.1` on the back PCB — this is **V2 (`SH8601`)** with a different pinout/pad layout than early V1 guides. Always follow the [V2 wiring diagram below](#installation-and-wiring) (`SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16`, **never GPIO 18**) and flash `--hardware v2`. Use a **data-capable USB-C cable** for initial flashing (charge-only cables power the screen but do not enumerate a USB serial port). Includes 4 brass M2 standoffs on the corners. |
+| **T70 1 kg Load Cell** | `Color: T70 1KG` (~$13.85) | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm rectangular 4-hole pattern (`: :`); handles both dosing cups and heavy portafilters (`STCELLS T70 1KG C3`, `2.000 mV/V`). **5th shield wire note:** the yellow sleeve only covers the factory tip — once you shorten the cable to ~10 cm, expose the **bare drain/shield wire** and solder it to `GND`. |
+| **HX711 ADC Module (Red, Shielded)** | `Color: red shield 1pcs` (~$1.78) | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | 17.0 × 28.6 mm **red shielded** variant with metal EMI cover. **⚠️ Ships set to 80 SPS (`J1` open)!** You **must solder-bridge pad `J1` to `GND`** on the back PCB to configure `10 SPS` (otherwise the firmware rejects it with `ERROR: HX711 sample rate detected at 50PS`). Uses labels `out+` (`E+`), `GND` (`E-`), `CK/TX` (`SCK`), `DO/RX` (`DOUT`). |
+| **4-Pin Quick-Disconnect Connector for HX711 *(recommended)*** | 4-pin JST-XH / Dupont pair + angled header | Standard hardware / AliExpress | **💡 Strongly recommended for assembly & serviceability!** The HX711 board is too wide to fit through the front button cutout, and soldering all 4 ESP32 wires directly means future disassembly requires cutting/desoldering. Adding a 4-pin quick-disconnect plug makes both routing and servicing effortless. |
+| **1000 µF 10 V Rubycon YXF Capacitors** | `10pcs` lot, 10×16 mm (~$2.24) | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a multi-pack (e.g. 10 pcs) and test before powering the ESP32!** On our build, the very first capacitor out of the bag was faulty and dragged the 5 V rail down to **2.6 V**. Replacing it with a fresh capacitor immediately restored a solid 5.0 V rail. Polarity: **long leg = `+5V`**, **short leg (white stripe) = `GND`**. |
+| **3× WAGO 221-413 Lever Connectors *(optional)*** | 3-port compact splicing connectors | Standard hardware | Clean, solder-free way to join the cut Eureka harness, `1000 µF` capacitor leads, and Waveshare `5V` / `GND` / `GPIO 16` wires inside the top housing. |
+| **JST-PH 4-Pin Cable (Eureka harness)** | *(Female — reference only)* | [AliExpress](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Plug gender warning:** This specific link is a **female** connector, so we cut the plug off and wired with WAGO 221 lever connectors. If you want a plug-and-play connection to the Eureka cable, **order a MALE JST-PH 4-pin connector instead!** |
 | **Silicone / Hookup Wires** | Multi-color wire set | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Used for HX711, power, and motor control routing. Keep the load cell → HX711 run short (~10 cm). |
 | **M3 × 8 mm Screws** | 8 mm length | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | Used for mounting the T70 load cell (`Back plate` and `Cup / Portafilter holder`). |
 | **4× M2 × 5 mm (or M2 × 6 mm) Screws *(missing from original BOM!)*** | Pan / socket head | Standard hardware / AliExpress | **Required to fasten the Waveshare 1.64" AMOLED board to `Waveshare AMOLED 1_64 adapter.stl`!** The original parts list omitted these. The 3D-printed screen adapter has 4.2 mm deep bosses (+ ~1.6 mm PCB thickness), so **M2 × 5 mm** or **M2 × 6 mm** pan/socket-head screws fit cleanly into the board's brass M2 standoffs (do **not** exceed 6 mm or the screw tips can press into the front glass/bezel). |
 
-#### Real V2 (`Rev1.1`) Build Reference Photos
+#### Real V2 (`Rev1.1`) Build Reference Photos & Live Demo
+
+> ▶ **[Watch the finished V2 grinder running a live 18.0 g Portafilter grind (MP4, 42 s)](../media/demo_portafilter_grind.mp4)**
 
 <table>
 <tr>
 <td width="25%" align="center"><strong>Assembled Eureka Mignon</strong><br><a href="../media/build_v2_eureka_assembled.jpg"><img src="../media/build_v2_eureka_assembled.jpg" alt="Assembled chrome Eureka Mignon Specialita with Waveshare 1.64 AMOLED and 3D printed mounts" width="100%"></a></td>
+<td width="25%" align="center"><strong>Waveshare V2 <code>Rev1.1</code> PCB</strong><br><a href="../media/build_v2_waveshare_rev11_pcb.jpg"><img src="../media/build_v2_waveshare_rev11_pcb.jpg" alt="Waveshare 1.64 AMOLED V2 Rev1.1 back PCB silkscreen showing pin labels" width="100%"></a></td>
 <td width="25%" align="center"><strong>Waveshare V2 Wiring</strong><br><a href="../media/build_v2_waveshare_wiring.jpg"><img src="../media/build_v2_waveshare_wiring.jpg" alt="Waveshare 1.64 AMOLED V2 back PCB soldered with GPIO 1, 3, 16 wiring" width="100%"></a></td>
+<td width="25%" align="center"><strong>Red HX711 Pinout &amp; <code>J1</code></strong><br><a href="../media/build_v2_hx711_red_pinout_j1.jpg"><img src="../media/build_v2_hx711_red_pinout_j1.jpg" alt="Back of red shielded HX711 showing VCC, DO/RX, CK/TX, GND, out+, A-, A+, and J1 10 SPS jumper pad" width="100%"></a></td>
+</tr>
+<tr>
 <td width="25%" align="center"><strong>Red Shielded HX711</strong><br><a href="../media/build_v2_hx711_shielded.jpg"><img src="../media/build_v2_hx711_shielded.jpg" alt="Red metal-shielded HX711 amplifier soldered with heat-shrink leads" width="100%"></a></td>
-<td width="25%" align="center"><strong>Harness &amp; 1000 µF Cap</strong><br><a href="../media/build_v2_eureka_harness_cap.jpg"><img src="../media/build_v2_eureka_harness_cap.jpg" alt="Eureka internal harness connected with Wago levers and 1000uF 10V Rubycon capacitor" width="100%"></a></td>
+<td width="25%" align="center"><strong>Eureka 4-Pin Plug Colors</strong><br><a href="../media/build_v2_eureka_4pin_plug.jpg"><img src="../media/build_v2_eureka_4pin_plug.jpg" alt="Eureka Specialita 4-pin plug showing inverted Black +5V, Grey button, White motor, Red GND colors" width="100%"></a></td>
+<td width="25%" align="center"><strong>Bottom Powerboard Plug</strong><br><a href="../media/build_v2_eureka_powerboard_plug.jpg"><img src="../media/build_v2_eureka_powerboard_plug.jpg" alt="4-pin connector on the bottom Eureka Mignon power board" width="100%"></a></td>
+<td width="25%" align="center"><strong>WAGO Harness &amp; 1000 µF Cap</strong><br><a href="../media/build_v2_eureka_harness_cap.jpg"><img src="../media/build_v2_eureka_harness_cap.jpg" alt="Eureka internal harness connected with Wago levers and 1000uF 10V Rubycon capacitor" width="100%"></a></td>
 </tr>
 </table>
 
@@ -139,17 +148,21 @@ ESP32-S3 GND       →    HX711 GND
 
 **Load Cell to HX711 Wiring:**
 ```
-Load Cell           HX711
-Red (E+)         →  E+
-Black (E-)       →  E-
-White (A-)       →  A-
-Green (A+)       →  A+
-Yellow (Shield)  →  GND
+Load Cell (T70)     Green HX711     Red Shielded HX711
+Red (EXC+)       →  E+           /  out+
+Black (EXC-)     →  E-           /  GND
+White (SIG-)     →  A-           /  A-
+Green (SIG+)     →  A+           /  A+
+Shield (Bare)    →  GND          /  GND  (solder together with Black)
 ```
 
-- Connect the load cell shield wire (usually yellow) to the HX711 GND
-- The HX711 only has 1 GND pin - solder the shield wire to the backside of the pin header
-- **Tip**: Keep the load cell wire as short as possible to reduce noise
+**ESP32 to Red Shielded HX711 Labels:** `SCK` is labeled **`CK/TX`**, and `DOUT` is labeled **`DO/RX`** (see [`build_v2_hx711_red_pinout_j1.jpg`](../media/build_v2_hx711_red_pinout_j1.jpg)).
+
+> [!IMPORTANT]
+> **Red Shielded HX711 `J1` Jumper (80 SPS → 10 SPS):** The red metal-shielded HX711 module ships with pad **`J1` open = 80 SPS**, which causes the firmware to reject the scale (`ERROR: HX711 sample rate detected at 50PS`). Before installing, **bridge the two `J1` pads with a blob of solder** (tying `RATE` to `GND`) to switch the board to **`10 SPS`**.
+
+- Connect the load cell shield wire to HX711 `GND`. On the STCELLS T70, the yellow sleeve is only on the factory tip — once you shorten the cable to ~10 cm, strip the outer jacket to expose the **bare uninsulated drain wire** and solder it to `GND` alongside the black wire.
+- **Tip**: Keep the load cell wire as short as possible (~10 cm) to reduce noise.
 
 ### Recommended Wire Lengths
 
@@ -186,27 +199,36 @@ ESP32-S3 GND       →    Pin 4 (Ground)
 > [!WARNING]
 > On V2, do not connect motor control to GPIO 18. It is shared with the touchscreen interrupt (`TP_INT`) and its pull-up circuitry can leak voltage into the grinder control input. The physically verified V2 wiring uses GPIO 16 for motor control and GPIO 1 for HX711 SCK.
 
-⚠️ **VERIFY 5V:** Use a multimeter to confirm the 5V pin and identify the motor lead by plug position, not colour. In the verified V2 Specialita installation, Pin 3 (motor control) was the **grey** wire and Pin 2 (unused button signal) was **white**; an earlier assumption had these reversed. Wire colours can differ between grinder revisions, so treat this only as a checked example and leave Pin 2 disconnected and insulated.
+⚠️ **VERIFY 5V & MOTOR PIN WITH A MULTIMETER (DO NOT TRUST COLORS!):** Wire colors vary wildly between Eureka Mignon Specialità revisions — **even `+5V` and `GND` can be inverted!**
+- On our verified **220 V Specialità (`Rev1.1` V2 build)** (see [`build_v2_eureka_4pin_plug.jpg`](../media/build_v2_eureka_4pin_plug.jpg)):
+  - **Pin 1 (`+5V`) = Black** *(inverted from standard electronics!)*
+  - **Pin 2 (unused button) = Grey** (`OL` to GND — leave disconnected and insulated)
+  - **Pin 3 (motor control) = White** (`~12 MΩ` to GND via the powerboard NPN transistor)
+  - **Pin 4 (`GND`) = Red** *(inverted!)*
+- On an earlier verified V2 Specialità unit, Pin 3 (motor) was **grey** and Pin 2 (button) was **white**.
+- **30-second verification procedure:**
+  1. With the grinder plugged in (careful — mains voltage inside!), measure DC voltage across the outer pins (Pin 1 & Pin 4) with a multimeter to confirm **exact `+5.0 V` polarity** (verify which lead is `+5V` and which is `GND` before connecting the capacitor or Waveshare!).
+  2. **Unplug the grinder**, then measure resistance from Pin 2 and Pin 3 to `GND`: the **motor control lead** reads a finite high impedance (e.g. `~12 MΩ` through the driver transistor), while the **unused button lead** reads open circuit (`OL`). Connecting the wrong signal wire causes the grinder to spin continuously the moment it is plugged in! Leave Pin 2 disconnected and insulated.
 
 ### Installation Steps
 
-1. **Flash the firmware** on the Waveshare board using the
+1. **Flash the firmware** on the Waveshare board using a **data-capable USB-C cable** and the
    [firmware and first-setup guide](FIRMWARE_SETUP.md)
-2. **Add the 1000μF capacitor** between 5V and ground (protects against brownouts)
-3. **Create HX711 to Waveshare connection:**
-   - Add angled pin headers to HX711 (VCC, GND, DOUT, SCK pins)
-   - Connect dupont cables to Waveshare board
-   - Load cell can be directly soldered to HX711 (Make the wires as short as possible. Connect shield wire as well to GND)
+2. **Add the 1000 µF capacitor** between `+5V` (long leg) and `GND` (short leg / white stripe) for brownout protection — **verify `+5.0 V` with a multimeter** after adding the capacitor before connecting the Waveshare (a faulty or reversed capacitor will drag the rail down to ~2.6 V and prevent boot)
+3. **Prepare the HX711 (do NOT lock yourself out of routing!):**
+   - On the red shielded HX711, **solder-bridge `J1`** for `10 SPS`
+   - Keep the load-cell leads short (~10 cm) and solder the bare shield drain wire to `GND`
+   - **Routing order warning:** The HX711 PCB is too wide to pass through the front button hole — either fit a **4-pin quick-disconnect plug** (recommended) or fish the 4 ESP32 wires through the front button cutout *before* soldering them to the HX711
 4. **For Eureka Mignon assembly:**
    - Disassemble top plate and front plate
-   - Remove the button: unscrew from front plate, open grinder from below, unplug connector from powerboard, store plug+cable to revert mod later
-   - Use JST-PH plug to connect to Waveshare board
-   - **WARNING:** Wire colors vary significantly between Eureka units - always verify pin functions with a multimeter before connecting!
-   - Mount Waveshare screen using 3D printed adapter where original screen was (the Waveshare screen with adapter replaces the original screen and reuses the original mounting screws)
-   - Fish HX711 wire through housing, exit via button hole
+   - Remove the button: unscrew from front plate, open grinder from below, unplug the 4-pin connector from the powerboard (see [`build_v2_eureka_powerboard_plug.jpg`](../media/build_v2_eureka_powerboard_plug.jpg)), store plug+cable to revert mod later
+   - Connect the Eureka harness to the Waveshare (`5V`, `GND`, `GPIO 16` on V2 / `GPIO 18` on V1) using a **male JST-PH 4-pin plug** or **3× WAGO 221-413 lever connectors**
+   - **WARNING:** Wire colors vary significantly between Eureka units (even Black=`+5V` / Red=`GND`) — always verify pin functions with a multimeter before connecting!
+   - Mount the Waveshare screen onto the 3D-printed adapter using **4× M2 × 5–6 mm screws**, then mount where the original screen sat (reusing the original mounting screws). *Tip: if you accidentally mount the AMOLED upside-down, you do **not** need to disassemble — simply enable **Rotate display 180°** (`rotate_180`) in Smart Grind Studio → Settings → Display, layout & screensaver.*
+   - Fish the 4 HX711 wires through the housing, exiting via the button hole
    - Mount load cell and HX711 to 3D printed back plate
    - Clip 3D printed back plate onto Eureka Mignon
-   - Connect plug to HX711
+   - Connect plug (or solder) to HX711
    - Add 3D printed cover plate and screw down
    - Add 3D printed dosing cup holder on load cell and screw down
    - Hide screws with 3D printed screw covers

@@ -45,7 +45,7 @@ In addition to the full `jaapp` + `Clinteastman` baseline (V1 & V2 Waveshare sup
 - **Persistent 180° Display & Touch Rotation** — live `Rotate display 180° (upside-down mount)` toggle in Web Studio (`rotate_180`, stored in NVS) that flips both the framebuffer (V1 & V2) and capacitive touch coordinates immediately without rebooting.
 - **Manual Mode Start/Stop ↔ Hold-to-Grind** — configurable toggle on both the touchscreen (`Menu → Grind Settings → Manual Hold`) and Smart Grind Studio so manual grinding works either tap-to-start/tap-to-stop or press-and-hold.
 - **Zero-Shot + Adaptive Cross-Shot Coast Learning** — predicts motor stop without pre-training, gently refines learned coast across repeat shots (`EMA 30%`), applies fast-attack correction on predictive overshoot, and automatically resets to zero-shot when flow shifts by >25% (new beans or grind dial change).
-- **Remote Safety & Guarded Restart** — Cup Interlock, No-Flow Watchdog, and interlocked Restart controls on both the touchscreen (`Menu → System → Restart`) and Web Studio (`POST /api/v1/reboot`).
+- **Remote Safety & Guarded Restart** — Cup Interlock, No-Flow Watchdog, and interlocked Restart controls on both the touchscreen (`Menu → Restart`) and Web Studio (`POST /api/v1/reboot`).
 - **Automated USB / HTTP / WebSocket Bench Test Runner** — [`tools/bench_test.py`](tools/bench_test.py) flashes V1 or V2, monitors serial boot logs, detects the board IP, and runs end-to-end API/WebSocket/safety checks before connecting mains power.
 
 ## Core features
@@ -83,24 +83,36 @@ These exact components were purchased and verified on a **Eureka Mignon Speciali
 
 | Component | Variant / Approx. Price | Link | Notes & Real-World Warnings |
 | --- | --- | --- | --- |
-| **Waveshare / SpotPear ESP32-S3 1.64" AMOLED** | Touch + SD/IMU (~$27.50) | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | **⚠️ Not identical to the original V1 board!** Arrives printed `Rev1.1` on the back PCB — this is **V2 (`SH8601`)** with a different pinout/pad layout than early V1 guides. Always follow the V2 wiring diagram in [HARDWARE_INSTALLATION.md](docs/HARDWARE_INSTALLATION.md#installation-and-wiring) (`HX711 SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16`, **never GPIO 18**) and flash `--hardware v2`. Includes 4 brass M2 standoffs on the corners. |
-| **T70 1 kg Load Cell** | `Color: T70 1KG` (~$13.85) | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm (`: :` hole pattern); supports both dosing cups and portafilters. |
-| **HX711 ADC Module (Red, Shielded)** | `Color: red shield 1pcs` (~$1.78) | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | 17.0 × 28.6 mm red board with metal EMI shield for lower noise. Connect load-cell shield wire to `GND`. |
-| **4-Pin Quick-Disconnect Connector for HX711 *(recommended)*** | 4-pin JST-XH / Dupont pair + angled header | Standard hardware / AliExpress | **💡 Strongly recommended for serviceability!** On our build we skipped this connector and soldered the 4 ESP32 wires directly onto the HX711 — it works cleanly, but any future disassembly of the grinder requires cutting or desoldering the wires. Adding a 4-pin quick-disconnect plug between the ESP32 harness and HX711 lets you detach the front/back plates effortlessly. |
-| **1000 µF 10 V Rubycon YXF Capacitors** | `10pcs` lot, 10×16 mm (~$2.24) | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a 10-pack and test first:** our first capacitor was defective and pulled the 5 V rail down to **2.6 V**; replacing it from the pack fixed it immediately. |
-| **JST-PH 4-Pin Cable** | *(Female — reference)* | [AliExpress](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Gender note:** this link is **female** (we cut and soldered it directly with Wago connectors). For plug-and-play without soldering, order a **MALE JST-PH 4-pin** plug instead! |
+| **Waveshare / SpotPear ESP32-S3 1.64" AMOLED** | Touch + SD/IMU (~$27.50) | [AliExpress](https://a.aliexpress.com/_c4Nb41g9) | **⚠️ Not identical to the original V1 board!** Arrives printed `Rev1.1` on the back PCB — this is **V2 (`SH8601`)** with a different pinout/pad layout than early V1 guides. Always follow the V2 wiring diagram in [HARDWARE_INSTALLATION.md](docs/HARDWARE_INSTALLATION.md#installation-and-wiring) (`HX711 SCK = GPIO 1`, `DOUT = GPIO 3`, `Relay = GPIO 16`, **never GPIO 18**) and flash `--hardware v2`. Use a **data-capable USB-C cable** for initial flashing (charge-only cables power the screen without exposing a USB serial port). Includes 4 brass M2 standoffs on the corners. |
+| **T70 1 kg Load Cell** | `Color: T70 1KG` (~$13.85) | [AliExpress](https://a.aliexpress.com/_c40xoaTn) | 70 × 22 × 15 mm (`: :` hole pattern); supports both dosing cups and portafilters. **5th shield wire note:** the yellow sleeve is only on the factory tip — once you shorten the cable to ~10 cm, it is a **bare uninsulated drain wire** that must be exposed and soldered to HX711 `GND`. |
+| **HX711 ADC Module (Red, Shielded)** | `Color: red shield 1pcs` (~$1.78) | [AliExpress](https://a.aliexpress.com/_c2JDRQff) | 17.0 × 28.6 mm red board with metal EMI shield. **⚠️ Ships at 80 SPS (`J1` open)!** You **must solder-bridge pad `J1` to `GND`** on the back PCB to switch to `10 SPS` (otherwise firmware stops with `HX711 sample rate detected at 50PS`). Uses different silkscreen labels than green boards: `out+` (`E+`), `GND` (`E-`), `CK/TX` (`SCK`), `DO/RX` (`DOUT`). |
+| **4-Pin Quick-Disconnect Connector for HX711 *(recommended)*** | 4-pin JST-XH / Dupont pair + angled header | Standard hardware / AliExpress | **💡 Strongly recommended for assembly & serviceability!** The HX711 board is too wide to pass through the front button cutout, so either route wires before soldering or add a 4-pin quick-disconnect plug between the ESP32 harness and HX711 to detach the front/back plates effortlessly. |
+| **1000 µF 10 V Rubycon YXF Capacitors** | `10pcs` lot, 10×16 mm (~$2.24) | [AliExpress](https://a.aliexpress.com/_c3nfwMTJ) | **⚠️ Buy a 10-pack and test first:** our first capacitor was defective and pulled the 5 V rail down to **2.6 V**; replacing it from the pack fixed it immediately. Observe polarity: **long leg = `+5V`**, **short leg (white stripe) = `GND`**. |
+| **3× WAGO 221-413 Lever Connectors *(optional)*** | 3-port compact splicing connectors | Standard hardware | Clean, tool-free way to join the cut Eureka harness, `1000 µF` capacitor leads, and Waveshare `5V` / `GND` / `GPIO 16` wires without soldering inside the tight top housing. |
+| **JST-PH 4-Pin Cable** | *(Female — reference)* | [AliExpress](https://a.aliexpress.com/_c3tMArJT) | **⚠️ Gender note:** this link is **female** (we cut the Eureka plug and joined with WAGO 221 connectors). For plug-and-play without cutting, order a **MALE JST-PH 4-pin** plug instead — and **never trust Eureka wire colors** (on our Specialità, **Black = `+5V`** and **Red = `GND`**!). |
 | **Hookup Wires** | Multi-color wire set | [AliExpress](https://a.aliexpress.com/_c4O89MrB) | Keep load cell → HX711 leads short (~10 cm). |
 | **M3 × 8 mm Screws** | 8 mm length | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | For mounting the T70 load cell and cup/portafilter holder. |
 | **4× M2 × 5 mm / 6 mm Screws** | Pan / socket head | Standard hardware | **⚠️ Missing from original BOM!** Needed to fasten the Waveshare board's 4 brass standoffs onto `Waveshare AMOLED 1_64 adapter.stl` (4.2 mm boss + ~1.6 mm PCB — do not exceed 6 mm). |
 
-### Real V2 (`Rev1.1`) Build Photos
+### Live V2 Portafilter Grind Demo & Real Build Photos
+
+<p align="center">
+<a href="media/demo_portafilter_grind.mp4"><img src="media/demo_portafilter_poster.jpg" alt="Click to watch live 18.0g Portafilter AMOLED grind demo on Eureka Mignon Specialita" width="320"></a><br>
+<strong>▶ <a href="media/demo_portafilter_grind.mp4">Watch live 18.0 g Portafilter grind demo (MP4, 42 s)</a></strong> — Eureka Mignon Specialità running V2 firmware, Portafilter AMOLED screen, and 180° software display rotation.
+</p>
 
 <table>
 <tr>
 <td width="25%" align="center"><strong>Assembled Eureka Mignon</strong><br><a href="media/build_v2_eureka_assembled.jpg"><img src="media/build_v2_eureka_assembled.jpg" alt="Assembled chrome Eureka Mignon Specialita with Waveshare 1.64 AMOLED and 3D printed mounts" width="100%"></a></td>
+<td width="25%" align="center"><strong>Waveshare V2 <code>Rev1.1</code> PCB</strong><br><a href="media/build_v2_waveshare_rev11_pcb.jpg"><img src="media/build_v2_waveshare_rev11_pcb.jpg" alt="Waveshare 1.64 AMOLED V2 Rev1.1 back PCB silkscreen showing pin labels" width="100%"></a></td>
 <td width="25%" align="center"><strong>Waveshare V2 Wiring</strong><br><a href="media/build_v2_waveshare_wiring.jpg"><img src="media/build_v2_waveshare_wiring.jpg" alt="Waveshare 1.64 AMOLED V2 back PCB soldered with GPIO 1, 3, 16 wiring" width="100%"></a></td>
+<td width="25%" align="center"><strong>Red HX711 Pinout &amp; <code>J1</code></strong><br><a href="media/build_v2_hx711_red_pinout_j1.jpg"><img src="media/build_v2_hx711_red_pinout_j1.jpg" alt="Back of red shielded HX711 showing VCC, DO/RX, CK/TX, GND, out+, A-, A+, and J1 10 SPS jumper pad" width="100%"></a></td>
+</tr>
+<tr>
 <td width="25%" align="center"><strong>Red Shielded HX711</strong><br><a href="media/build_v2_hx711_shielded.jpg"><img src="media/build_v2_hx711_shielded.jpg" alt="Red metal-shielded HX711 amplifier soldered with heat-shrink leads" width="100%"></a></td>
-<td width="25%" align="center"><strong>Harness &amp; 1000 µF Cap</strong><br><a href="media/build_v2_eureka_harness_cap.jpg"><img src="media/build_v2_eureka_harness_cap.jpg" alt="Eureka internal harness connected with Wago levers and 1000uF 10V Rubycon capacitor" width="100%"></a></td>
+<td width="25%" align="center"><strong>Eureka 4-Pin Plug Colors</strong><br><a href="media/build_v2_eureka_4pin_plug.jpg"><img src="media/build_v2_eureka_4pin_plug.jpg" alt="Eureka Specialita 4-pin plug showing inverted Black +5V, Grey button, White motor, Red GND colors" width="100%"></a></td>
+<td width="25%" align="center"><strong>Bottom Powerboard Plug</strong><br><a href="media/build_v2_eureka_powerboard_plug.jpg"><img src="media/build_v2_eureka_powerboard_plug.jpg" alt="4-pin connector on the bottom Eureka Mignon power board" width="100%"></a></td>
+<td width="25%" align="center"><strong>WAGO Harness &amp; 1000 µF Cap</strong><br><a href="media/build_v2_eureka_harness_cap.jpg"><img src="media/build_v2_eureka_harness_cap.jpg" alt="Eureka internal harness connected with Wago levers and 1000uF 10V Rubycon capacitor" width="100%"></a></td>
 </tr>
 </table>
 

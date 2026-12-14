@@ -16,7 +16,7 @@ Both algorithm modes run through the same real-time state machine on Core 1 (`sr
    - Guarded timeout protection (local 30 s default; configurable remote max time)
    - Noise-adaptive settling detection
 2. **Grinder Saturation Phase** (Weight mode only)
-   - Optional `0.1–5.0 g` saturation before main grind for consistent startup latency
+   - Optional `0.1–2.5 g` saturation before main grind for consistent startup latency
    - **Prime mode:** keeps coffee, continues immediately after settling
    - **Purge mode:** pauses for confirmation so stale grounds can be discarded
 3. **Predictive Phase**
