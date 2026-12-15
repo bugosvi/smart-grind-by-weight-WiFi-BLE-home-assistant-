@@ -37,7 +37,7 @@ The following exact parts were purchased and physically verified on a **Eureka M
 
 #### Real V2 (`Rev1.1`) Build Reference Photos & Live Demo
 
-> ▶ **[Watch the finished V2 grinder running a live 18.0 g Portafilter grind (MP4, 42 s)](../media/demo_portafilter_grind.mp4)**
+> ▶ **[Watch the finished V2 grinder running a live 18.0 g Portafilter grind (HD MP4, 42 s)](https://bugosvi.github.io/smart-grind-by-weight-WiFi-BLE-home-assistant-/media/demo_portafilter_grind.mp4)**
 
 <table>
 <tr>

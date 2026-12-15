@@ -23,14 +23,16 @@ Smart Grind measures live coffee flow and post-stop coast delay, stops the motor
 
 <table>
 <tr>
-<td width="50%">
+<td width="50%" align="center">
 
-https://github.com/user-attachments/assets/e20ce3e2-417e-4a3b-bb48-05591fce9418
+<a href="https://bugosvi.github.io/smart-grind-by-weight-WiFi-BLE-home-assistant-/media/demo_portafilter_grind.mp4"><img src="media/demo_portafilter_grind.gif" alt="Live 18.0 g Portafilter grind demo on a Eureka Mignon Specialita (V2)" width="100%"></a><br>
+<strong>▶ <a href="https://bugosvi.github.io/smart-grind-by-weight-WiFi-BLE-home-assistant-/media/demo_portafilter_grind.mp4">Watch full 18.0 g grind demo (HD MP4, 42 s)</a></strong>
 
 </td>
-<td width="50%">
+<td width="50%" align="center">
 
-[<img src="media/smart-grind-by-weight-render.PNG" alt="Smart Grind-by-Weight modification" width="100%">](media/smart-grind-by-weight-render.PNG)
+<a href="media/build_v2_eureka_assembled.jpg"><img src="media/build_v2_eureka_assembled.jpg" alt="Finished Eureka Mignon Specialita with Waveshare 1.64 AMOLED V2" width="100%"></a><br>
+<strong>Finished V2 build — Eureka Mignon Specialità</strong>
 
 </td>
 </tr>
@@ -95,12 +97,7 @@ These exact components were purchased and verified on a **Eureka Mignon Speciali
 | **M3 × 8 mm Screws** | 8 mm length | [AliExpress](https://a.aliexpress.com/_c4Oaus5F) | For mounting the T70 load cell and cup/portafilter holder. |
 | **4× M2 × 5 mm / 6 mm Screws** | Pan / socket head | Standard hardware | **⚠️ Missing from original BOM!** Needed to fasten the Waveshare board's 4 brass standoffs onto `Waveshare AMOLED 1_64 adapter.stl` (4.2 mm boss + ~1.6 mm PCB — do not exceed 6 mm). |
 
-### Live V2 Portafilter Grind Demo & Real Build Photos
-
-<p align="center">
-<a href="media/demo_portafilter_grind.mp4"><img src="media/demo_portafilter_poster.jpg" alt="Click to watch live 18.0g Portafilter AMOLED grind demo on Eureka Mignon Specialita" width="320"></a><br>
-<strong>▶ <a href="media/demo_portafilter_grind.mp4">Watch live 18.0 g Portafilter grind demo (MP4, 42 s)</a></strong> — Eureka Mignon Specialità running V2 firmware, Portafilter AMOLED screen, and 180° software display rotation.
-</p>
+### Real V2 (`Rev1.1`) Build Photos
 
 <table>
 <tr>
